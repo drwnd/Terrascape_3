@@ -73,7 +73,7 @@ public final class ChunkRebuildPlaceable extends Placeable {
 
     @Override
     public Structure getStructure() {
-        return AssetManager.get(new StructureIdentifier("SampleChunk"));
+        return AssetManager.get(new StructureIdentifier("SAMPLE_CHUNK"));
     }
 
     @Override

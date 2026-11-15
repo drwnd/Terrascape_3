@@ -87,7 +87,7 @@ public final class Tool extends Item {
     }
 
     private static StructureIdentifier createStructureIdentifier(ToolGrade grade, ToolType type) {
-        return new StructureIdentifier("%s %s".formatted(grade.name(), type.name()));
+        return new StructureIdentifier("%s_%s".formatted(grade.name(), type.name()));
     }
 
     private final ToolType type;

@@ -21,7 +21,7 @@ public final class StructureSelector extends Item {
 
     @Override
     public Structure getStructure() {
-        return AssetManager.get(new StructureIdentifier("BluePrint"));
+        return AssetManager.get(new StructureIdentifier("BLUEPRINT"));
     }
 
     @Override

@@ -16,10 +16,10 @@ import game.utils.Position;
 import java.nio.file.Path;
 
 public enum EntityType implements AssetIdentifier<Model>, Translatable {
-    PLAYER(Mannequin::new, "Armor Stand"),
-    ZOMBIE(Zombie::new, "Zombie Head"),
-    SKELETON(Skeleton::new, "Skeleton Head"),
-    MANNEQUIN(Mannequin::new, "Armor Stand");
+    PLAYER(Mannequin::new, "ARMOR_STAND"),
+    ZOMBIE(Zombie::new, "ZOMBIE_HEAD"),
+    SKELETON(Skeleton::new, "SKELETON_HEAD"),
+    MANNEQUIN(Mannequin::new, "ARMOR_STAND");
 
     @Override
     @MainThread

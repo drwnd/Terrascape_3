@@ -96,7 +96,7 @@ public final class StructurePlaceable extends Placeable {
     @Override
     @MainThread
     public Structure getHeldStructure() {
-        return AssetManager.get(new StructureIdentifier("BluePrint"));
+        return AssetManager.get(new StructureIdentifier("BLUEPRINT"));
     }
 
     @Override

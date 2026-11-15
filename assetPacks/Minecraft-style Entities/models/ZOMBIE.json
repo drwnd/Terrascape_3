@@ -3,36 +3,36 @@
     {
       "center": {"x": 4, "y": 0, "z": 4},
       "position": {"x": 0, "y": 12, "z": 0},
-      "structureName": "Zombie Head",
+      "structureName": "ZOMBIE_HEAD",
       "parentIndex": 1
     },
     {
       "center": {"x": 4, "y": 0, "z": 2},
       "position": {"x": 0, "y": 12, "z": 0},
-      "structureName": "Zombie Body"
+      "structureName": "ZOMBIE_BODY"
     },
     {
       "center": {"x": 2, "y": 10, "z": 2},
       "position": {"x": 6, "y": 10, "z": 0},
-      "structureName": "Zombie Arm Right",
+      "structureName": "ZOMBIE_ARM_RIGHT",
       "parentIndex": 1
     },
     {
       "center": {"x": 2, "y": 10, "z": 2},
       "position": {"x": -6, "y": 10, "z": 0},
-      "structureName": "Zombie Arm Left",
+      "structureName": "ZOMBIE_ARM_LEFT",
       "parentIndex": 1
     },
     {
       "center": {"x": 2, "y": 12, "z": 2},
       "position": {"x": 2, "y": 0, "z": 0},
-      "structureName": "Zombie Leg Right",
+      "structureName": "ZOMBIE_LEG_RIGHT",
       "parentIndex": 1
     },
     {
       "center": {"x": 2, "y": 12, "z": 2},
       "position": {"x": -2, "y": 0, "z": 0},
-      "structureName": "Zombie Leg Left",
+      "structureName": "ZOMBIE_LEG_LEFT",
       "parentIndex": 1
     }
   ]
