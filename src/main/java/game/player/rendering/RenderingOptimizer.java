@@ -1,6 +1,7 @@
 package game.player.rendering;
 
 import core.assets.AssetManager;
+import core.assets.CoreVertexArrays;
 import core.language.Translatable;
 import core.rendering_api.shaders.Shader;
 import core.settings.optionSettings.Option;
@@ -209,6 +210,7 @@ public final class RenderingOptimizer {
         glNamedBufferSubData(occluderBuffer, 0, intoDirectBuffer(aabbs));
         int occluderCount = aabbs.size() / AABB_INT_SIZE;
 
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
         renderOccluders(cameraPosition, projectionViewMatrix, occluderCount);
         renderOccludees(cameraPosition, projectionViewMatrix, occludeeCount);
     }

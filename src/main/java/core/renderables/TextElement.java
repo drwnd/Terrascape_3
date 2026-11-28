@@ -60,8 +60,7 @@ public final class TextElement extends Renderable {
 
     @MainThread
     public float getLength() {
-        Vector2f defaultTextSize = ((FontOption) CoreOptionSettings.FONT.value()).getDefaultTextSize();
-        return TextShader.getTextLength(text.get(), defaultTextSize.x, scalesWithGuiSize());
+        return TextShader.getTextLength(text.get(), scalesWithGuiSize()) * textSize;
     }
 
     public String getText() {

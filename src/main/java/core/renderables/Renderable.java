@@ -17,8 +17,8 @@ public class Renderable {
 
     @MainThread
     public Renderable(Vector2f sizeToParent, Vector2f offsetToParent) {
-        this.sizeToParent = new Vector2f(sizeToParent);
-        this.offsetToParent = new Vector2f(offsetToParent);
+        this.sizeToParent = sizeToParent == null ? new Vector2f() : new Vector2f(sizeToParent);
+        this.offsetToParent = offsetToParent == null ? new Vector2f() : new Vector2f(offsetToParent);
     }
 
     @MainThread

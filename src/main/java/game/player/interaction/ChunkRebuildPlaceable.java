@@ -1,6 +1,7 @@
 package game.player.interaction;
 
 import core.assets.AssetManager;
+import core.utils.MainThread;
 import core.utils.Saver;
 import core.utils.Vector3l;
 
@@ -74,6 +75,12 @@ public final class ChunkRebuildPlaceable extends Placeable {
     @Override
     public Structure getStructure() {
         return AssetManager.get(new StructureIdentifier("SAMPLE_CHUNK"));
+    }
+
+    @Override
+    @MainThread
+    public Structure getHeldStructure() {
+        return AssetManager.get(new StructureIdentifier("BLUEPRINT"));
     }
 
     @Override

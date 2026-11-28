@@ -29,17 +29,14 @@ public final class MiscellaneousTab extends Renderable implements InventoryTab {
         itemNameDisplay.setDoAutoFocusScaling(false);
         itemNameDisplay.setScaleWithGuiSize(false);
 
-        float width = FloatSettings.INVENTORY_ITEM_SIZE.value() * 2, height = width * getAspectRatio() * Window.getAspectRatio();
-        Vector2f size = new Vector2f(width, height);
-        int itemsPerColumn = Math.max(1, (int) (1 / height));
-
-        addItem(size, width, height, itemsPerColumn, new ChunkRebuildPlaceable());
-        addItem(size, width, height, itemsPerColumn, new StructureSelector());
-        for (EntityType entityType : EntityType.values()) addItem(size, width, height, itemsPerColumn, new SpawnEgg(entityType));
+        addItem(new ChunkRebuildPlaceable());
+        addItem(new StructureSelector());
+        for (EntityType entityType : EntityType.values()) addItem(new SpawnEgg(entityType));
         for (ToolGrade grade : ToolGrade.values())
-            for (ToolType type : ToolType.values()) addItem(size, width, height, itemsPerColumn, new Tool(type, grade));
+            for (ToolType type : ToolType.values()) addItem(new Tool(type, grade));
 
         addRenderable(itemNameDisplay);
+        updateDisplayPositions();
     }
 
     @Override
@@ -74,14 +71,25 @@ public final class MiscellaneousTab extends Renderable implements InventoryTab {
     }
 
     @MainThread
-    private void addItem(Vector2f size, float width, float height, int itemsPerColumn, Item item) {
-        int index = displays.size();
-        @SuppressWarnings("IntegerDivisionInFloatingPointContext")
-        float x = 0.05F + (index / itemsPerColumn) * width;
-        float y = 0.95F - ((index % itemsPerColumn) + 1) * height;
-        StructureDisplay structureDisplay = new StructureDisplay(size, new Vector2f(x, y), item.getStructure(), item.rotateStructureDisplay());
+    private void addItem(Item item) {
+        StructureDisplay structureDisplay = new StructureDisplay(null, null, item.getStructure(), item.rotateStructureDisplay());
         addRenderable(structureDisplay);
         displays.add(new ItemDisplay(structureDisplay, item));
+    }
+
+    @MainThread
+    public void updateDisplayPositions() {
+        float width = FloatSettings.INVENTORY_ITEM_SIZE.value() * 2, height = width * getAspectRatio() * Window.getAspectRatio();
+        int itemsPerColumn = Math.max(1, (int) (1 / height));
+
+        for (int index = 0; index < displays.size(); index++) {
+            StructureDisplay display = displays.get(index).display;
+            @SuppressWarnings("IntegerDivisionInFloatingPointContext")
+            float x = 0.05F + (index / itemsPerColumn) * width;
+            float y = 0.95F - ((index % itemsPerColumn) + 1) * height;
+            display.setSizeToParent(width, height);
+            display.setOffsetToParent(x, y);
+        }
     }
 
     private final ArrayList<ItemDisplay> displays = new ArrayList<>();

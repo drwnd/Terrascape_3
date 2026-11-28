@@ -81,6 +81,7 @@ public final class Inventory extends UiElement {
         if (!isVisible()) return;
 
         structureTab.reloadStructureButtons();
+        miscellaneousTab.updateDisplayPositions();
         ShapesTab.updateDisplayPositions(cubeDisplays, shapesTab.getAspectRatio());
     }
 

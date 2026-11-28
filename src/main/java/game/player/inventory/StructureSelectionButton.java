@@ -10,7 +10,7 @@ import game.assets.StructureIdentifier;
 
 import org.joml.Vector2f;
 
-public final class StructureSelectionButton extends UiButton {
+public final class StructureSelectionButton extends UiButton implements Comparable<StructureSelectionButton> {
 
     @MainThread
     public StructureSelectionButton(Vector2f sizeToParent, Vector2f offsetToParent, String structureName) {
@@ -24,4 +24,9 @@ public final class StructureSelectionButton extends UiButton {
     }
 
     private final StructureIdentifier identifier;
+
+    @Override
+    public int compareTo(StructureSelectionButton other) {
+        return identifier.structureName().compareTo(other.identifier.structureName());
+    }
 }

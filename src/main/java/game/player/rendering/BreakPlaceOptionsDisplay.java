@@ -37,10 +37,9 @@ public final class BreakPlaceOptionsDisplay extends UiBackgroundElement {
 
         float hotbarSize = FloatSettings.HOTBAR_SIZE.value();
         Vector2f defaultTextSize = ((FontOption) CoreOptionSettings.FONT.value()).getDefaultTextSize();
-        float charWidth = defaultTextSize.x;
         float charHeight = defaultTextSize.y * CoreFloatSettings.TEXT_SIZE.value();
-        float sizeLength = TextShader.getTextLength(breakPlaceSize.getText(), charWidth, false);
-        float alignLength = TextShader.getTextLength(breakPlaceAlign.getText(), charWidth, false);
+        float sizeLength = TextShader.getTextLength(breakPlaceSize.getText(), false);
+        float alignLength = TextShader.getTextLength(breakPlaceAlign.getText(), false);
 
         setOffsetToParent(0.5F + hotbarSize * Hotbar.LENGTH * 0.5F, 0);
         setSizeToParent(Math.max(sizeLength, alignLength) * 1.1F, charHeight * 2.5F);

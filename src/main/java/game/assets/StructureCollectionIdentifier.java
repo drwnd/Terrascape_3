@@ -37,8 +37,6 @@ public enum StructureCollectionIdentifier implements AssetIdentifier<StructureCo
             structuresList.add(structure);
         }
 
-        System.out.printf("%s found:%d\n", structureBaseName, structuresList.size());
-
         Structure[] structures = structuresList.toArray(new Structure[0]);
         return new StructureCollection(structures);
     }
@@ -63,14 +61,14 @@ public enum StructureCollectionIdentifier implements AssetIdentifier<StructureCo
                 structuresList.clear();
                 StructureCollectionIdentifier identifier = identifiers[identifierIndex];
                 for (Path structureFilepath : structureFilePaths) {
-                    String structureName = structureFilepath.getFileName().toString().toLowerCase();
+                    String structureName = structureFilepath.getFileName().toString();
                     if (!structureName.startsWith(identifier.structureBaseName)) continue;
                     Structure structure = AssetManager.get(new StructureIdentifier(structureName));
                     structuresList.add(structure);
                 }
 
                 structures[identifierIndex] = new Structure[structuresList.size()];
-                for (int index = 0; index < structures.length; index++)
+                for (int index = 0; index < structures[identifierIndex].length; index++)
                     structures[identifierIndex][index] = structuresList.get(index);
             }
 

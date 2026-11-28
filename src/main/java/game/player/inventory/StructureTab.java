@@ -121,8 +121,7 @@ public final class StructureTab extends Renderable implements InventoryTab {
         for (Renderable button : structureButtons) structureButtonsContainer.removeRenderable(button).delete();
         structureButtons.clear();
 
-        int structureCount = 0;
-        Vector2f sizeToParent = new Vector2f(0.75F, 0.05F);
+        Vector2f sizeToParent = new Vector2f(0.75F, 0.05F), offsetToParent = new Vector2f();
         ArrayList<Path> filePaths = AssetManager.getAssetFilePathsInFolder("structures");
         String filterText = filterTextField.getText().toLowerCase();
 
@@ -130,7 +129,6 @@ public final class StructureTab extends Renderable implements InventoryTab {
             File structureFile = filepath.toFile();
             if (!structureFile.getName().toLowerCase().contains(filterText)) continue;
             String structureName = structureFile.getName();
-            Vector2f offsetToParent = new Vector2f(0.25F, 1.0F - ++structureCount * 0.065F + input.structureScroll);
 
             StructureSelectionButton button = new StructureSelectionButton(sizeToParent, offsetToParent, structureName);
             button.setAction(getButtonAction(button));
@@ -139,6 +137,11 @@ public final class StructureTab extends Renderable implements InventoryTab {
             structureButtons.add(button);
             structureButtonsContainer.addRenderable(button);
         }
+
+        structureButtons.sort(StructureSelectionButton::compareTo);
+        int structureCount = 0;
+        for (StructureSelectionButton structureButton : structureButtons)
+            structureButton.setOffsetToParent(0.25F, 1.0F - ++structureCount * 0.065F + input.structureScroll);
     }
 
     @MainThread

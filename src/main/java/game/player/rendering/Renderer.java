@@ -395,7 +395,7 @@ public final class Renderer extends Renderable {
             glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getShadowIndirectBuffer());
 
             int drawCount = renderingOptimizer.getShadowDrawCount();
-            glBindVertexArray(AssetManager.get(VertexArrays.SKYBOX).id());
+            glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
             glMultiDrawArraysIndirect(GL_TRIANGLES, 0, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         } // Opaque chunk Shadows
 
@@ -860,7 +860,7 @@ public final class Renderer extends Renderable {
             if (messageLines == 0) continue;
             Color color = chatMessage.color().getColor();
             String prefix = chatMessage.prefix();
-            float prefixSize = TextShader.getTextLength(prefix, defaultTextSize.x, false);
+            float prefixSize = TextShader.getTextLength(prefix, false);
 
             position.set(0.0F, (lineCount + messageLines - 1) * lineSeparation + chatHeight - scroll);
             shader.drawText(position, prefix, color, true, false);
