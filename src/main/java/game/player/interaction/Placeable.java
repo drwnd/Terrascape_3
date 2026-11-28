@@ -47,6 +47,11 @@ public abstract class Placeable extends Item {
         interactionHandler.attemptVoxelAndEntityInteraction(info, placeable, offsetOnBreak(), true);
     }
 
+    @Override
+    public int getUseDestroyInterval() {
+        return IntSettings.BREAK_PLACE_INTERVAL.value();
+    }
+
     @ServerThread
     public abstract void place(Vector3l position, int lod);
 

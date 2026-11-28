@@ -72,6 +72,10 @@ public abstract class Item implements Saver.Savable, Translatable {
         return 8;
     }
 
+    public int getUseDestroyInterval() {
+        return getAnimationLength();
+    }
+
     public int getDamage() {
         return 1;
     }

@@ -1,6 +1,5 @@
 package game.player;
 
-import core.rendering_api.Input;
 import core.rendering_api.Window;
 import core.sound.Sound;
 import core.utils.MainThread;
@@ -18,7 +17,6 @@ import game.player.rendering.MeshCollector;
 import game.player.particles.ParticleCollector;
 import game.player.rendering.Renderer;
 import game.server.Game;
-import game.settings.IntSettings;
 import game.settings.KeySettings;
 import game.settings.ToggleSettings;
 import game.utils.Position;
@@ -82,11 +80,6 @@ public final class Player extends Entity {
         if (canDoActiveActions()) interactionHandler.updateGameTick();
         renderer.updateGameTick();
         camera.updateGameTick();
-
-        long currentGameTick = Game.getServer().getCurrentGameTick();
-        if (canDoActiveActions() && currentGameTick >= lastInteractionTick + IntSettings.BREAK_PLACE_INTERVALL.value()
-                && (Input.isKeyPressed(KeySettings.DESTROY) || Input.isKeyPressed(KeySettings.USE)))
-            lastInteractionTick = currentGameTick;
     }
 
     @Override
@@ -125,8 +118,6 @@ public final class Player extends Entity {
             placeable.rotateBackwards();
         }
 
-        if (action == GLFW_PRESS && (button == KeySettings.DESTROY.keybind() || button == KeySettings.USE.keybind()))
-            lastInteractionTick = Game.getServer().getCurrentGameTick();
         if (button == KeySettings.ZOOM.keybind() && action != GLFW_REPEAT) camera.setZoomed(action == GLFW_PRESS);
     }
 
@@ -185,6 +176,10 @@ public final class Player extends Entity {
     @Override
     public Vector3f getHandPosition() {
         return new Vector3f(0, -10, 0);
+    }
+
+    public void setLastInteractionTick() {
+        lastInteractionTick = Game.getServer().getCurrentGameTick();
     }
 
     public MeshCollector getMeshCollector() {

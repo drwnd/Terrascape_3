@@ -23,7 +23,7 @@ public enum IntSettings implements IntSetting {
     BREAK_PLACE_SIZE(0, CHUNK_SIZE_BITS + 2, 4),
     BREAK_PLACE_ALIGN(0, CHUNK_SIZE_BITS + 2, 4),
     REACH(0, 500, 112),
-    BREAK_PLACE_INTERVALL(1, 20, 4);
+    BREAK_PLACE_INTERVAL(1, 20, 4);
 
     IntSettings(int min, int max, int defaultValue) {
         this.min = min;

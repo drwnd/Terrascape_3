@@ -1,15 +1,18 @@
 package game.player.interaction;
 
-import static org.lwjgl.glfw.GLFW.GLFW_PRESS;
+import game.server.Game;
+
+import static org.lwjgl.glfw.GLFW.*;
 
 public final class PlaceDestroyInfo {
-    public long lastAction = 0;
+    public long lastActionGameTick = 0;
     public boolean forceAction = false;
     public boolean buttonIsHeld = false;
 
     public void setUsed(long currentGameTick) {
         forceAction = false;
-        lastAction = currentGameTick;
+        lastActionGameTick = currentGameTick;
+        Game.getPlayer().setLastInteractionTick();
     }
 
     public void update(int action) {

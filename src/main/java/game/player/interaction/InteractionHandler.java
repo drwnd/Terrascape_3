@@ -43,7 +43,7 @@ public final class InteractionHandler {
     }
 
     public boolean isTargetingEntity(VoxelTarget voxelTarget, EntityTarget entityTarget) {
-        return entityTarget != null && (voxelTarget == null || entityTarget.distanceSquaredToPlayer() < voxelTarget.distanceSquaredToPlayer());
+        return entityTarget != null && (voxelTarget == null || entityTarget.distanceSquaredToPlayer() <= voxelTarget.distanceSquaredToPlayer());
     }
 
     @MainThread
@@ -65,8 +65,9 @@ public final class InteractionHandler {
         if (!Input.isKeyPressed(KeySettings.DESTROY)) destroyInfo.update(GLFW_RELEASE);
         if (!Input.isKeyPressed(KeySettings.USE)) useInfo.update(GLFW_RELEASE);
 
-        if (canUse(useInfo)) Game.getPlayer().getHeldItem().use(this, useInfo);
-        if (canUse(destroyInfo)) Game.getPlayer().getHeldItem().attack(this, destroyInfo);
+        Item item = Game.getPlayer().getHeldItem();
+        if (canUse(useInfo, item)) item.use(this, useInfo);
+        if (canUse(destroyInfo, item)) item.attack(this, destroyInfo);
     }
 
     public VoxelTarget getStartTarget() {
@@ -90,8 +91,8 @@ public final class InteractionHandler {
 
         VoxelTarget voxelTarget = VoxelTarget.getPlayerTarget();
         EntityTarget entityTarget = EntityTarget.getPlayerTarget();
-        if (isTargetingEntity(voxelTarget, entityTarget))
-            interactWithEntity(info, entityTarget, item, currentGameTick, isDestroy);
+        if (isTargetingEntity(voxelTarget, entityTarget)) interactWithEntity(entityTarget, item, isDestroy);
+        info.setUsed(currentGameTick);
     }
 
     @ServerThread
@@ -100,8 +101,8 @@ public final class InteractionHandler {
 
         VoxelTarget voxelTarget = VoxelTarget.getPlayerTarget();
         EntityTarget entityTarget = EntityTarget.getPlayerTarget();
-        if (isTargetingVoxel(voxelTarget, entityTarget))
-            interactWithVoxel(info, placeable, voxelTarget, currentGameTick, offsetPosition, isDestroy);
+        if (isTargetingVoxel(voxelTarget, entityTarget)) interactWithVoxel(placeable, voxelTarget, offsetPosition, isDestroy);
+        info.setUsed(currentGameTick);
     }
 
     @ServerThread
@@ -110,22 +111,16 @@ public final class InteractionHandler {
 
         VoxelTarget voxelTarget = VoxelTarget.getPlayerTarget();
         EntityTarget entityTarget = EntityTarget.getPlayerTarget();
-        if (isTargetingEntity(voxelTarget, entityTarget))
-            interactWithEntity(info, entityTarget, item, currentGameTick, isDestroy);
-        else if (isTargetingVoxel(voxelTarget, entityTarget))
-            interactWithVoxel(info, item, voxelTarget, currentGameTick, offsetPosition, isDestroy);
+        if (isTargetingEntity(voxelTarget, entityTarget)) interactWithEntity(entityTarget, item, isDestroy);
+        else if (isTargetingVoxel(voxelTarget, entityTarget)) interactWithVoxel(item, voxelTarget, offsetPosition, isDestroy);
+        info.setUsed(currentGameTick);
     }
 
     @ServerThread
-    private void interactWithVoxel(PlaceDestroyInfo info, Item item, VoxelTarget voxelTarget, long currentGameTick, boolean offsetPosition, boolean isDestroy) {
+    private void interactWithVoxel(Item item, VoxelTarget voxelTarget, boolean offsetPosition, boolean isDestroy) {
         if (!itemCanModifyVoxels(item, isDestroy)) return;
-        PlacingState state = getState(voxelTarget);
-        VoxelTarget target = state.isLocked() ? lockedTarget : voxelTarget;
-
-        if (target == null) {
-            info.setUsed(currentGameTick);
-            return;
-        }
+        VoxelTarget target = getState(voxelTarget).isLocked() ? lockedTarget : voxelTarget;
+        if (target == null) return;
 
         int targetedSide = target.side();
         Vector3l position = offsetPosition ? target.offsetPosition() : target.position();
@@ -145,15 +140,13 @@ public final class InteractionHandler {
         }
 
         if (!Game.getServer().requestBreakPlaceInteraction(position, placeable, targetedSide)) return;
-        info.setUsed(currentGameTick);
         startTarget = lockedTarget = null;
     }
 
     @ServerThread
-    private static void interactWithEntity(PlaceDestroyInfo info, EntityTarget entityTarget, Item item, long currentGameTick, boolean isDestroy) {
+    private static void interactWithEntity(EntityTarget entityTarget, Item item, boolean isDestroy) {
         Vector3f direction = Game.getPlayer().getCamera().getDirection();
         entityTarget.entity().hit(direction, isDestroy ? item.getDamage() : 0);
-        info.setUsed(currentGameTick);
     }
 
     private boolean itemCanModifyVoxels(Item item, boolean isDestroy) {
@@ -164,9 +157,9 @@ public final class InteractionHandler {
             return placeable.allowPlace() && (OptionSettings.PLACE_MODE.value() != PlaceMode.BREAK_HELD_ONLY || !(placeable instanceof ShapePlaceable));
     }
 
-    private boolean canUse(PlaceDestroyInfo info) {
+    private boolean canUse(PlaceDestroyInfo info, Item item) {
         long currentGameTick = Game.getServer().getCurrentGameTick();
-        if (!info.forceAction && (!info.buttonIsHeld || currentGameTick - info.lastAction < IntSettings.BREAK_PLACE_INTERVALL.value())) return false;
+        if (!info.forceAction && (!info.buttonIsHeld || currentGameTick < info.lastActionGameTick + item.getUseDestroyInterval())) return false;
         info.forceAction = false;
         return true;
     }

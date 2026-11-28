@@ -3,13 +3,16 @@ package game.items;
 import core.assets.AssetManager;
 import core.utils.MainThread;
 import core.utils.Saver;
+
 import game.assets.StructureIdentifier;
 import game.player.interaction.InteractionHandler;
 import game.player.interaction.PlaceDestroyInfo;
 import game.player.interaction.PlacingState;
 import game.player.interaction.VoxelTarget;
+import game.server.Game;
 import game.server.generation.Structure;
 import game.utils.ServerThread;
+
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -32,13 +35,19 @@ public final class Tool extends Item {
     @Override
     @ServerThread
     public void use(InteractionHandler interactionHandler, PlaceDestroyInfo info) {
-        interactionHandler.attemptEntityInteraction(info, this, false);
+        long currentGameTick = Game.getServer().getCurrentGameTick();
+        if (currentGameTick >= info.lastActionGameTick + type.getAttackTime())
+            interactionHandler.attemptEntityInteraction(info, this, false);
+        else info.forceAction = false;
     }
 
     @Override
     @ServerThread
     public void attack(InteractionHandler interactionHandler, PlaceDestroyInfo info) {
-        interactionHandler.attemptEntityInteraction(info, this, true);
+        long currentGameTick = Game.getServer().getCurrentGameTick();
+        if (currentGameTick >= info.lastActionGameTick + type.getAttackTime())
+            interactionHandler.attemptEntityInteraction(info, this, true);
+        else info.forceAction = false;
     }
 
     @Override
