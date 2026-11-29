@@ -19,8 +19,9 @@ import core.utils.Vector3l;
 
 import game.assets.*;
 import game.entities.Entity;
-import game.entities.RenderEntity;
 import game.entities.PlayerAnimator;
+import game.entities.RenderEntity;
+import game.items.Item;
 import game.player.ChatTextField;
 import game.player.Player;
 import game.player.interaction.*;
@@ -28,7 +29,6 @@ import game.player.interaction.placeable_shapes.CapsulePlaceable;
 import game.entities.movement.MovementState;
 import game.player.particles.ParticleEffect;
 import game.server.*;
-import game.server.generation.Structure;
 import game.settings.*;
 import game.utils.*;
 
@@ -91,7 +91,7 @@ public final class Renderer extends Renderable {
 
     @MainThread
     public void invalidateHologram() {
-        hologramModelsValid = false;
+        hologramModel.invalidate();
     }
 
     @MainThread
@@ -395,7 +395,7 @@ public final class Renderer extends Renderable {
             glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getShadowIndirectBuffer());
 
             int drawCount = renderingOptimizer.getShadowDrawCount();
-            glBindVertexArray(AssetManager.get(VertexArrays.SKYBOX).id());
+            glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
             glMultiDrawArraysIndirect(GL_TRIANGLES, 0, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         } // Opaque chunk Shadows
 
@@ -493,13 +493,14 @@ public final class Renderer extends Renderable {
     private void renderEntities(Position cameraPosition, Matrix4f projectionViewMatrix) {
         Shader shader = AssetManager.get(Shaders.MODEL);
         setupEntityRendering(shader, cameraPosition, projectionViewMatrix);
-        if (OptionSettings.PERSPECTIVE.value() == Camera.Perspective.FIRST_PERSON) {
+        if (OptionSettings.PERSPECTIVE.value() == Camera.Perspective.FIRST_PERSON && player.canRender()) {
             MovementState state = player.getMovement().getState();
             Matrix4f[] transforms = player.getRenderEntity().parentedTransforms();
             if (state.hideHeadInFirstPerson()) transforms[PlayerAnimator.HEAD].zero();
             if (state.hideBodyInFirstPerson()) transforms[PlayerAnimator.BODY].zero();
             if (ToggleSettings.HIDE_BODY_IN_FIRST_PERSON.value())
-                for (Matrix4f transform : transforms) transform.zero();
+                for (int index = 0; index < transforms.length; index++)
+                    if (index != PlayerAnimator.RIGHT_ARM) transforms[index].zero();
         }
         renderEntities(shader, cameraPosition, projectionViewMatrix);
     }
@@ -513,8 +514,10 @@ public final class Renderer extends Renderable {
 
         shader.setUniform("projectionViewMatrix", matrix);
         synchronized (Game.getWorld().entities) {
-            for (Entity entity : Game.getWorld().entities)
-                renderEntity(shader, cameraChunkPosition, entity.getToRenderPosition(), entity.getRenderEntity());
+            for (Entity entity : Game.getWorld().entities) {
+                if (!entity.canRender()) continue;
+                renderEntity(entity, shader, cameraChunkPosition);
+            }
         }
     }
 
@@ -528,15 +531,18 @@ public final class Renderer extends Renderable {
         shader.setUniform("projectionViewMatrix", matrix);
         synchronized (Game.getWorld().entities) {
             for (Entity entity : Game.getWorld().entities) {
+                if (!entity.canRender()) continue;
                 glActiveTexture(shader.getNextAvailableTextureIndex());
                 AssetManager.get(entity.getRenderEntity().getTextureIdentifier()).bind();
-                renderEntity(shader, cameraChunkPosition, entity.getToRenderPosition(), entity.getRenderEntity());
+                renderEntity(entity, shader, cameraChunkPosition);
             }
         }
     }
 
     @MainThread
-    private void renderEntity(Shader shader, Vector3l cameraChunkPosition, Position position, RenderEntity renderEntity) {
+    private void renderEntity(Entity entity, Shader shader, Vector3l cameraChunkPosition) {
+        Position position = entity.getToRenderPosition();
+        RenderEntity renderEntity = entity.getRenderEntity();
         shader.setUniform("position",
                 (position.longX - cameraChunkPosition.x) + position.fractionX,
                 (position.longY - cameraChunkPosition.y) + position.fractionY,
@@ -550,6 +556,21 @@ public final class Renderer extends Renderable {
         glEnableVertexAttribArray(2);
 
         glDrawElements(GL_TRIANGLES, renderEntity.guiElement().vertexCount(), GL_UNSIGNED_INT, 0);
+
+        StructureModel heldItemModel = renderEntity.getHeldItemModel();
+        if (!heldItemModel.canRender()) return;
+        Matrix4f modelMatrix = entity.getHeldItem().getModelMatrixWhenHeld(entity.getHandPosition(), currentGameTick, gameTickFraction);
+        Matrix4f parentTransform = renderEntity.parentedTransforms()[entity.getArmTransformIndex()];
+        parentTransform.mul(modelMatrix, modelMatrix);
+
+        shader.setUniform("transformations", modelMatrix);
+
+        glBindVertexArray(heldItemModel.getBuffer());
+        glEnableVertexAttribArray(0);
+        glEnableVertexAttribArray(1);
+        glEnableVertexAttribArray(2);
+
+        glDrawElements(GL_TRIANGLES, heldItemModel.getVertexCount(), GL_UNSIGNED_INT, 0);
     }
 
     @MainThread
@@ -678,16 +699,17 @@ public final class Renderer extends Renderable {
         VoxelTarget lockedTarget = player.getInteractionHandler().getLockedTarget();
         VoxelTarget startTarget = player.getInteractionHandler().getStartTarget();
         PlacingState state = player.getInteractionHandler().getState(currentTarget);
+        Item heldItem = player.getHeldItem();
 
         if (!state.shouldRender()) return;
         switch (state) {
-            case REPEAT -> renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget, currentTarget, player.getHeldPlaceable());
-            case REPEAT_LOCKED -> renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget, lockedTarget, player.getHeldPlaceable());
+            case REPEAT -> renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget, currentTarget, heldItem);
+            case REPEAT_LOCKED -> renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget, lockedTarget, heldItem);
 
             case STRUCTURE_SELECT, SHAPE ->
-                    renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget == null ? currentTarget : startTarget, currentTarget, player.getHeldPlaceable());
+                    renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget == null ? currentTarget : startTarget, currentTarget, heldItem);
             case STRUCTURE_SELECT_LOCKED ->
-                    renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget == null ? lockedTarget : startTarget, lockedTarget, player.getHeldPlaceable());
+                    renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget == null ? lockedTarget : startTarget, lockedTarget, heldItem);
 
             case STRUCTURE_PLACE -> renderStructureVolumeIndicator(cameraPosition, projectionViewMatrix, currentTarget);
             case STRUCTURE_PLACE_LOCKED -> renderStructureVolumeIndicator(cameraPosition, projectionViewMatrix, lockedTarget);
@@ -701,7 +723,7 @@ public final class Renderer extends Renderable {
     private void renderCapsuleVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, VoxelTarget startTarget, VoxelTarget endTarget) {
         if (startTarget == null || endTarget == null) return;
 
-        CapsulePlaceable placeable = (CapsulePlaceable) player.getHeldPlaceable();
+        CapsulePlaceable placeable = (CapsulePlaceable) player.getHeldItem();
         byte material = !Input.isKeyPressed(KeySettings.SPRINT)
                 && OptionSettings.PLACE_MODE.value() != PlaceMode.BREAK_HELD_ONLY ? placeable.getMaterial() : AIR;
 
@@ -712,7 +734,7 @@ public final class Renderer extends Renderable {
         Vector3l minPosition = Utils.min(startPosition, endPosition);
 
         placeable.setStartEndPositions(startPosition, endPosition);
-        synchronizeHologramModel(placeable);
+        hologramModel.synchronizeModel(placeable.getPreferredSizePowOf2(), placeable.hashCode(), placeable.getStructure());
 
         renderHologram(cameraPosition, projectionViewMatrix, minPosition.sub(placeable.getRadius(), placeable.getRadius(), placeable.getRadius()),
                 new Matrix4f(), new int[]{NORTH, TOP, WEST, SOUTH, BOTTOM, EAST}, material,
@@ -721,28 +743,30 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void renderStructureVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, VoxelTarget target) {
-        StructurePlaceable placeable = (StructurePlaceable) player.getHeldPlaceable();
+        StructurePlaceable placeable = (StructurePlaceable) player.getHeldItem();
         Vector3l position = target.offsetPosition();
         placeable.offsetPosition(position, target.side());
-        synchronizeHologramModel(placeable);
+        hologramModel.synchronizeModel(placeable.getPreferredSizePowOf2(), placeable.hashCode(), placeable.getStructure());
 
         setupHologramRendering();
         glDisable(GL_CULL_FACE);
 
+        int hologramSize = hologramModel.getSize();
         renderHologram(cameraPosition, projectionViewMatrix, position, placeable.getModelMatrix(), placeable.getSideTransform(), OUT_OF_WORLD,
                 hologramSize, hologramSize, hologramSize, 1, 1, 1);
     }
 
     @MainThread
-    private void renderRepeatVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, VoxelTarget startTarget, VoxelTarget currentTarget, Placeable placeable) {
+    private void renderRepeatVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, VoxelTarget startTarget, VoxelTarget currentTarget, Item item) {
         if (startTarget == null || currentTarget == null) return;
-        byte material = placeable instanceof ShapePlaceable shapePlaceable
+        byte material = item instanceof ShapePlaceable shapePlaceable
                 && !Input.isKeyPressed(KeySettings.SPRINT)
                 && OptionSettings.PLACE_MODE.value() != PlaceMode.BREAK_HELD_ONLY ? shapePlaceable.getMaterial() : AIR;
 
         Vector3l startPosition = material == AIR ? startTarget.position() : startTarget.offsetPosition();
         Vector3l endPosition = material == AIR ? currentTarget.position() : currentTarget.offsetPosition();
 
+        Placeable placeable = item instanceof Placeable ? (Placeable) item : null;
         RepeatPlaceable.offsetPositions(startPosition, endPosition, startTarget.side(), placeable);
         Vector3l minPosition = Utils.min(startPosition, endPosition);
         Vector3l maxPosition = Utils.max(startPosition, endPosition);
@@ -750,15 +774,16 @@ public final class Renderer extends Renderable {
 
         setupHologramRendering();
 
-        if (placeable instanceof ShapePlaceable shapePlaceable) {
-            synchronizeHologramModel(shapePlaceable.updateBitMap(false));
+        if (item instanceof ShapePlaceable shapePlaceable) {
+            shapePlaceable.updateBitMap(false);
+            hologramModel.synchronizeModel(shapePlaceable.getPreferredSizePowOf2(), shapePlaceable.hashCode(), shapePlaceable.getStructure());
 
-            int countX = (int) (maxPosition.x - minPosition.x) / placeable.getLengthX();
-            int countY = (int) (maxPosition.y - minPosition.y) / placeable.getLengthY();
-            int countZ = (int) (maxPosition.z - minPosition.z) / placeable.getLengthZ();
+            int countX = (int) (maxPosition.x - minPosition.x) / shapePlaceable.getLengthX();
+            int countY = (int) (maxPosition.y - minPosition.y) / shapePlaceable.getLengthY();
+            int countZ = (int) (maxPosition.z - minPosition.z) / shapePlaceable.getLengthZ();
 
             renderHologram(cameraPosition, projectionViewMatrix, minPosition, new Matrix4f(), new int[]{NORTH, TOP, WEST, SOUTH, BOTTOM, EAST}, material,
-                    placeable.getLengthX(), placeable.getLengthY(), placeable.getLengthZ(), countX, countY, countZ);
+                    shapePlaceable.getLengthX(), shapePlaceable.getLengthY(), shapePlaceable.getLengthZ(), countX, countY, countZ);
         } else {
             Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
             shader.bind();
@@ -808,8 +833,8 @@ public final class Renderer extends Renderable {
         shader.setUniform("material", material);
         shader.setTextureUniform("textures", materialsTexture);
 
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, opaqueHologram.bufferOrStart());
-        glDrawArraysInstanced(GL_TRIANGLES, 0, opaqueHologram.vertexCountSum(), countX * countY * countZ);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, hologramModel.getBuffer());
+        glDrawArraysInstanced(GL_TRIANGLES, 0, hologramModel.getVertexCount(), countX * countY * countZ);
     }
 
     @MainThread
@@ -836,7 +861,7 @@ public final class Renderer extends Renderable {
             if (messageLines == 0) continue;
             Color color = chatMessage.color().getColor();
             String prefix = chatMessage.prefix();
-            float prefixSize = TextShader.getTextLength(prefix, defaultTextSize.x, false);
+            float prefixSize = TextShader.getTextLength(prefix, false);
 
             position.set(0.0F, (lineCount + messageLines - 1) * lineSeparation + chatHeight - scroll);
             shader.drawText(position, prefix, color, true, false);
@@ -1090,22 +1115,6 @@ public final class Renderer extends Renderable {
         createShadowFrameBuffers();
     }
 
-    @MainThread
-    private void synchronizeHologramModel(Placeable placeable) {
-        int preferredSize = placeable.getPreferredSizePowOf2();
-        int hologramHash = placeable.hashCode();
-        if (!hologramModelsValid || hologramSize != preferredSize || this.hologramHash != hologramHash) {
-            if (opaqueHologram != null) opaqueHologram.delete();
-
-            Structure structure = placeable.getStructure();
-            Mesh mesh = new MeshGenerator().generateMesh(structure);
-            opaqueHologram = ObjectLoader.loadCombinedModel(mesh);
-            hologramSize = preferredSize;
-            this.hologramHash = hologramHash;
-
-            hologramModelsValid = true;
-        }
-    }
 
     @MainThread
     private static int getFlags(Position cameraPosition) {
@@ -1141,9 +1150,7 @@ public final class Renderer extends Renderable {
 
     private Position lastCameraPosition;
     private Matrix4f lastProjectionViewMatrix;
-    private OpaqueModel opaqueHologram;
-    private boolean hologramModelsValid = false;
-    private int hologramSize, hologramHash;
+    private final StructureModel hologramModel = new StructureModel(StructureModel.BufferFormat.STRUCTURE);
 
     private int framebuffer, colorTexture, depthTexture, intPosTexture;
     private int shadowTexture, shadowColorTexture, currentShadowIndex = 0;

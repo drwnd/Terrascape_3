@@ -7,8 +7,8 @@ import core.utils.FileManager;
 import core.utils.MainThread;
 
 import game.assets.Textures;
+import game.items.Item;
 import game.language.UiMessages;
-import game.player.interaction.Placeable;
 import game.player.interaction.placeable_shapes.CustomShape;
 import game.server.Game;
 import game.server.generation.Structure;
@@ -66,8 +66,8 @@ public final class CustomShapeTab extends Renderable implements InventoryTab {
                     return ButtonResult.SUCCESS;
                 });
             }
-            settingElement.setSizeToParent(0.3F, 0.075F);
-            settingElement.setOffsetToParent(0.35F, 1.0F - 0.05F * Window.getAspectRatio() - index++ * 0.08F);
+            settingElement.setSizeToParent(0.3F, 0.065F);
+            settingElement.setOffsetToParent(0.35F, 1.0F - 0.05F * Window.getAspectRatio() - index++ * 0.07F);
             settingElement.setRimThicknessMultiplier(0.5F);
             addRenderable(settingElement);
         }
@@ -75,7 +75,7 @@ public final class CustomShapeTab extends Renderable implements InventoryTab {
 
     @Override
     @MainThread
-    public Placeable getSelectedPlaceable(Vector2i pixelCoordinate) {
+    public Item getSelectedItem(Vector2i pixelCoordinate) {
         for (CubeDisplay display : cubeDisplays)
             if (display.display().containsPixelCoordinate(pixelCoordinate)) return shape.copyWithMaterial(display.material());
         return null;
@@ -155,17 +155,14 @@ public final class CustomShapeTab extends Renderable implements InventoryTab {
     @Override
     @MainThread
     public void hoverOver(Vector2i pixelCoordinate) {
-        Inventory.hoverOverCubeDisplays(pixelCoordinate, itemNameDisplay, cubeDisplays, lastCursorPos, this);
+        Inventory.hoverOverCubeDisplays(pixelCoordinate, itemNameDisplay, cubeDisplays, this);
     }
 
     @Override
     @MainThread
     public void dragOver(Vector2i pixelCoordinate) {
         super.dragOver(pixelCoordinate);
-        if (shapePreview == null || pixelCoordinate.x > Window.getWidth() * (shapePreview.getPosition().x + shapePreview.getSize().x)) return;
-
-        shapePreview.rotate(new Vector2i(pixelCoordinate).sub(lastCursorPos));
-        lastCursorPos.set(pixelCoordinate);
+        shapePreview.dragOver(pixelCoordinate);
     }
 
 
@@ -221,7 +218,6 @@ public final class CustomShapeTab extends Renderable implements InventoryTab {
 
     private final UiElement reloadIcon;
     private final TextElement itemNameDisplay = new TextElement(new Vector2f());
-    private final Vector2i lastCursorPos = new Vector2i();
 
     private final CustomShape shape = new CustomShape(STONE, DEFAULT_CUSTOM_SHAPE_SHADER_CODE);
     private final ArrayList<CubeDisplay> cubeDisplays = new ArrayList<>();

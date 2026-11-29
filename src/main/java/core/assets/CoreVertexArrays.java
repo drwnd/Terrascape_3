@@ -1,10 +1,12 @@
 package core.assets;
 
 import core.assets.identifiers.VertexArrayIdentifier;
+import org.lwjgl.opengl.GL46;
 
 public enum CoreVertexArrays implements VertexArrayIdentifier {
 
-    TEXT_ROW(AssetLoader::generateTextRowVertexArray);
+    TEXT_ROW(AssetLoader::generateTextRowVertexArray),
+    DUMMY(GL46::glGenVertexArrays);
 
 
     CoreVertexArrays(ObjectGenerator generator) {

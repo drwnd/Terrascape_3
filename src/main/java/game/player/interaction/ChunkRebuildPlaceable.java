@@ -1,10 +1,13 @@
 package game.player.interaction;
 
 import core.assets.AssetManager;
+import core.utils.MainThread;
 import core.utils.Saver;
 import core.utils.Vector3l;
 
 import game.assets.StructureIdentifier;
+import game.items.Item;
+import game.items.ItemType;
 import game.server.Chunk;
 import game.server.Game;
 import game.server.World;
@@ -12,18 +15,27 @@ import game.server.generation.Structure;
 import game.server.generation.WorldGeneration;
 import game.server.saving.ChunkSaver;
 
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
 import java.util.ArrayList;
 
 import static game.utils.Constants.*;
 
-public final class ChunkRebuildPlaceable implements Placeable {
+public final class ChunkRebuildPlaceable extends Placeable {
 
-    public void save(Saver<?> saver) {
-        saver.saveByte((byte) 3);
+    public ChunkRebuildPlaceable() {
+        super(ItemType.CHUNK_REBUILD_PLACEABLE);
     }
 
-    public static ChunkRebuildPlaceable load() {
-        return new ChunkRebuildPlaceable();
+    @Override
+    public PlacingState getPlacingState(VoxelTarget currentTarget, boolean isLocked, boolean isRepeat) {
+        return PlacingState.NONE;
+    }
+
+    @Override
+    public void saveSelf(Saver<?> saver) {
+
     }
 
     @Override
@@ -66,7 +78,18 @@ public final class ChunkRebuildPlaceable implements Placeable {
 
     @Override
     public Structure getStructure() {
-        return AssetManager.get(new StructureIdentifier("SampleChunk"));
+        return AssetManager.get(new StructureIdentifier("SAMPLE_CHUNK"));
+    }
+
+    @Override
+    @MainThread
+    public Structure getHeldStructure() {
+        return AssetManager.get(new StructureIdentifier("MINI_BLUEPRINT"));
+    }
+
+    @Override
+    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition, long currentGameTick, float gameTickFraction) {
+        return Item.getSimpleHeldModelMatrix(handPosition);
     }
 
     @Override

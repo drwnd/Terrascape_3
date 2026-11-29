@@ -1,11 +1,14 @@
 package game.player.interaction;
 
 import core.assets.AssetManager;
+import core.utils.MainThread;
 import core.utils.MathUtils;
 import core.utils.Saver;
 import core.utils.Vector3l;
 
 import game.assets.StructureIdentifier;
+import game.items.Item;
+import game.items.ItemType;
 import game.player.sound.PlaceBreakSound;
 import game.server.Chunk;
 import game.server.Game;
@@ -14,25 +17,40 @@ import game.server.generation.Structure;
 import game.server.material.Properties;
 import game.server.saving.ChunkSaver;
 import game.settings.IntSettings;
+import game.utils.ServerThread;
 import game.utils.Transformation;
 import game.utils.Utils;
 
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector3i;
 
 import java.util.ArrayList;
 
 import static game.utils.Constants.*;
 
-public final class StructurePlaceable implements Placeable {
+public final class StructurePlaceable extends Placeable {
 
     public StructurePlaceable(StructureIdentifier identifier) {
+        super(ItemType.STRUCTURE_PLACEABLE);
         this.identifier = identifier;
         this.structure = AssetManager.get(identifier);
     }
 
-    public void save(Saver<?> saver) {
-        saver.saveByte((byte) 2);
+    @Override
+    @ServerThread
+    public void attack(InteractionHandler interactionHandler, PlaceDestroyInfo info) {
+        interactionHandler.attemptEntityInteraction(info, this, true);
+    }
+
+    @Override
+    public PlacingState getPlacingState(VoxelTarget currentTarget, boolean isLocked, boolean isRepeat) {
+        if (currentTarget == null && !isLocked) return PlacingState.NONE;
+        return isLocked ? PlacingState.STRUCTURE_PLACE_LOCKED : PlacingState.STRUCTURE_PLACE;
+    }
+
+    @Override
+    public void saveSelf(Saver<?> saver) {
         saver.saveString(identifier.structureName());
     }
 
@@ -75,6 +93,17 @@ public final class StructurePlaceable implements Placeable {
     @Override
     public Structure getStructure() {
         return structure;
+    }
+
+    @Override
+    @MainThread
+    public Structure getHeldStructure() {
+        return AssetManager.get(new StructureIdentifier("MINI_BLUEPRINT"));
+    }
+
+    @Override
+    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition, long currentGameTick, float gameTickFraction) {
+        return Item.getSimpleHeldModelMatrix(handPosition);
     }
 
     @Override

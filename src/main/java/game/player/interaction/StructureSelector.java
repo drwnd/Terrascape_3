@@ -1,69 +1,46 @@
 package game.player.interaction;
 
 import core.assets.AssetManager;
+import core.utils.MainThread;
 import core.utils.Saver;
-import core.utils.Vector3l;
+
 import game.assets.StructureIdentifier;
-import game.server.Chunk;
+import game.items.Item;
+import game.items.ItemType;
 import game.server.generation.Structure;
-import game.settings.IntSettings;
 
-import java.util.ArrayList;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
-public final class StructureSelector implements Placeable {
+public final class StructureSelector extends Item {
 
-    @Override
-    public void place(Vector3l position, int lod) {
-
+    public StructureSelector() {
+        super(ItemType.STRUCTURE_SELECTOR);
     }
 
     @Override
-    public ArrayList<Chunk> getAffectedChunks() {
-        return new ArrayList<>();
+    public PlacingState getPlacingState(VoxelTarget currentTarget, boolean isLocked, boolean isRepeat) {
+        return isLocked ? PlacingState.STRUCTURE_SELECT_LOCKED : PlacingState.STRUCTURE_SELECT;
     }
 
     @Override
     public Structure getStructure() {
-        return AssetManager.get(new StructureIdentifier("BluePrint"));
+        return AssetManager.get(new StructureIdentifier("BLUEPRINT"));
     }
 
     @Override
-    public boolean intersectsAABB(Vector3l position, Vector3l min, Vector3l max) {
-        return true;
+    @MainThread
+    public Structure getHeldStructure() {
+        return AssetManager.get(new StructureIdentifier("MINI_BLUEPRINT"));
     }
 
     @Override
-    public boolean allowBreak() {
-        return false;
+    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition, long currentGameTick, float gameTickFraction) {
+        return Item.getSimpleHeldModelMatrix(handPosition);
     }
 
     @Override
-    public void offsetPosition(Vector3l position, int targetedSide) {
-        int breakPlaceAlign = 1 << IntSettings.BREAK_PLACE_ALIGN.value();
-        int mask = -breakPlaceAlign;
+    public void saveSelf(Saver<?> saver) {
 
-        RepeatPlaceable.offsetPositionFromGround(position, targetedSide, getLengthX(), getLengthY(), getLengthZ());
-        position.x &= mask;
-        position.y &= mask;
-        position.z &= mask;
-    }
-
-    @Override
-    public void spawnParticles(Vector3l position) {
-
-    }
-
-    @Override
-    public void playSounds(Vector3l position) {
-
-    }
-
-    @Override
-    public void save(Saver<?> saver) {
-        saver.saveByte((byte) 19);
-    }
-
-    public static StructureSelector load() {
-        return new StructureSelector();
     }
 }

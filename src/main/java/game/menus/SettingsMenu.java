@@ -186,7 +186,7 @@ public final class SettingsMenu extends UiBackgroundElement {
         section.addToggle(ToggleSettings.RENDER_ENTITY_HITBOXES);
 
         section.addSlider(IntSettings.REACH);
-        section.addSlider(IntSettings.BREAK_PLACE_INTERVALL);
+        section.addSlider(IntSettings.BREAK_PLACE_INTERVAL);
         section.addSlider(FloatSettings.TIME_SPEED);
         section.addSlider(FloatSettings.DOWNWARD_SUN_DIRECTION);
         section.addSlider(IntSettings.DEBUG_VISUALIZATION_LOD);

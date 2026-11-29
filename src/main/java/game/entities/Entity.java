@@ -10,6 +10,8 @@ import game.assets.EntityType;
 import game.entities.model.ModelPart;
 import game.entities.movement.Movement;
 import game.entities.movement.MovementState;
+import game.items.EmptySlot;
+import game.items.Item;
 import game.player.particles.ParticleType;
 import game.server.Game;
 import game.utils.Position;
@@ -28,7 +30,6 @@ public abstract class Entity implements Saver.Savable {
         this.renderEntity = renderEntity;
         this.movement = new Movement(MovementState.load(movementState));
         this.entityType = entityType;
-        renderEntity.synchronizeTransforms();
     }
 
     public Entity(Position position, EntityType entityType, Class<? extends MovementState> movementState) {
@@ -36,7 +37,6 @@ public abstract class Entity implements Saver.Savable {
         this.renderEntity = new RenderEntity(entityType);
         this.movement = new Movement(MovementState.load(movementState));
         this.entityType = entityType;
-        renderEntity.synchronizeTransforms();
     }
 
     public final void save(Saver<?> saver) {
@@ -97,7 +97,7 @@ public abstract class Entity implements Saver.Savable {
     public void updateFrame(float frameTime, float gameTickFraction) {
         if (health <= 0) return;
         synchronized (this) {
-            renderEntity.updateFrame(frameTime, gameTickFraction, rotation);
+            renderEntity.updateFrame(frameTime, gameTickFraction, rotation, this);
             Vector3f movementThisTick = movement.getRenderVelocity().mul(gameTickFraction - 1.0F);
             toRenderPosition.set(position).add(movementThisTick.x, movementThisTick.y, movementThisTick.z);
         }
@@ -107,6 +107,14 @@ public abstract class Entity implements Saver.Savable {
     public Position getPosition() {
         return position;
     }
+
+    public Item getHeldItem() {
+        return EmptySlot.EMPTY_SLOT;
+    }
+
+    public abstract int getArmTransformIndex();
+
+    public abstract Vector3f getHandPosition();
 
     @MainThread
     public Position getToRenderPosition() {
@@ -133,6 +141,10 @@ public abstract class Entity implements Saver.Savable {
             Vector3i hitboxSize = movement.getState().getHitboxSize();
             return new Vector3l(Movement.maxX(position, hitboxSize), Movement.maxY(position, hitboxSize), Movement.maxZ(position, hitboxSize));
         }
+    }
+
+    public boolean canRender() {
+        return renderEntity.canRender();
     }
 
     protected final Movement movement;

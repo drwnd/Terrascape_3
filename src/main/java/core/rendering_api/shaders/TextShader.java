@@ -59,11 +59,12 @@ public final class TextShader extends RenderShader {
     }
 
 
-    public static float getTextLength(String text, float charWidth, boolean scalesWithGuiSize) {
+    public static float getTextLength(String text, boolean scalesWithGuiSize) {
         FontOption font = (FontOption) CoreOptionSettings.FONT.value();
         char[] chars = text.toCharArray();
         byte[] charSizes = font.getCharSizes();
-        float normalizer = 2 / font.getDefaultTextSize().x / Window.getWidth();
+        float charWidth = font.getDefaultTextSize().x;
+        float normalizer = 2 / charWidth / Window.getWidth();
 
         float offset = 0;
         for (int index = 0, max = Math.min(text.length(), MAX_TEXT_LENGTH); index < max; index++)

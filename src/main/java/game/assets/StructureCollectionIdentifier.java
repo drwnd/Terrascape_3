@@ -12,17 +12,17 @@ import java.util.ArrayList;
 import static game.utils.Constants.CHUNK_SIZE_BITS;
 
 public enum StructureCollectionIdentifier implements AssetIdentifier<StructureCollection> {
-    OAK_TREES("OakTree"),
-    SPRUCE_TREES("SpruceTree"),
-    DARK_OAK_TREES("DarkOakTree"),
-    PINE_TREES("PineTree"),
-    REDWOOD_TREES("RedwoodTree"),
-    BLACK_WOOD_TREES("BlackWoodTree"),
-    CACTUS("Cactus"),
-    SHRUB("Shrub");
+    OAK_TREES("OAK_TREE"),
+    SPRUCE_TREES("SPRUCE_TREE"),
+    DARK_OAK_TREES("DARK_OAK_TREE"),
+    PINE_TREES("PINE_TREE"),
+    REDWOOD_TREES("REDWOOD_TREE"),
+    BLACK_WOOD_TREES("BLACKWOOD_TREE"),
+    CACTUS("CACTUS"),
+    SHRUB("SHRUB");
 
     StructureCollectionIdentifier(String structureBaseName) {
-        this.structureBaseName = structureBaseName.toLowerCase();
+        this.structureBaseName = structureBaseName;
     }
 
     @Override
@@ -31,16 +31,13 @@ public enum StructureCollectionIdentifier implements AssetIdentifier<StructureCo
         ArrayList<Structure> structuresList = new ArrayList<>();
 
         for (Path structureFilepath : structureFilePaths) {
-            String structureName = structureFilepath.getFileName().toString().toLowerCase();
+            String structureName = structureFilepath.getFileName().toString();
             if (!structureName.startsWith(structureBaseName)) continue;
             Structure structure = AssetManager.get(new StructureIdentifier(structureName));
             structuresList.add(structure);
         }
 
-        Structure[] structures = new Structure[structuresList.size()];
-        for (int index = 0; index < structures.length; index++)
-            structures[index] = structuresList.get(index);
-
+        Structure[] structures = structuresList.toArray(new Structure[0]);
         return new StructureCollection(structures);
     }
 
@@ -64,14 +61,14 @@ public enum StructureCollectionIdentifier implements AssetIdentifier<StructureCo
                 structuresList.clear();
                 StructureCollectionIdentifier identifier = identifiers[identifierIndex];
                 for (Path structureFilepath : structureFilePaths) {
-                    String structureName = structureFilepath.getFileName().toString().toLowerCase();
+                    String structureName = structureFilepath.getFileName().toString();
                     if (!structureName.startsWith(identifier.structureBaseName)) continue;
                     Structure structure = AssetManager.get(new StructureIdentifier(structureName));
                     structuresList.add(structure);
                 }
 
                 structures[identifierIndex] = new Structure[structuresList.size()];
-                for (int index = 0; index < structures.length; index++)
+                for (int index = 0; index < structures[identifierIndex].length; index++)
                     structures[identifierIndex][index] = structuresList.get(index);
             }
 

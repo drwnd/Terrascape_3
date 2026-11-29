@@ -1,6 +1,5 @@
 package game.player;
 
-import core.rendering_api.Input;
 import core.rendering_api.Window;
 import core.sound.Sound;
 import core.utils.MainThread;
@@ -10,6 +9,7 @@ import game.entities.Entity;
 import game.entities.PlayerCharacter;
 import game.entities.PlayerAnimator;
 import game.entities.movement.WalkingState;
+import game.items.Item;
 import game.player.interaction.*;
 import game.player.inventory.Inventory;
 import game.player.rendering.Camera;
@@ -17,7 +17,6 @@ import game.player.rendering.MeshCollector;
 import game.player.particles.ParticleCollector;
 import game.player.rendering.Renderer;
 import game.server.Game;
-import game.settings.IntSettings;
 import game.settings.KeySettings;
 import game.settings.ToggleSettings;
 import game.utils.Position;
@@ -55,7 +54,7 @@ public final class Player extends Entity {
     @Override
     @MainThread
     public void updateFrame(float frameTime, float gameTickFraction) {
-        getRenderEntity().updateFrame(frameTime, gameTickFraction, camera.getRotation());
+        getRenderEntity().updateFrame(frameTime, gameTickFraction, camera.getRotation(), this);
         Sound.setListenerData(camera.getPosition(), camera.getDirection(), movement.getVelocity());
         particleCollector.unloadParticleEffects();
         particleCollector.uploadParticleEffects();
@@ -69,7 +68,7 @@ public final class Player extends Entity {
             toRenderPosition.set(position).add(movementThisTick.x, movementThisTick.y, movementThisTick.z);
             camera.setPosition(camera.applyPerspectiveOffset(new Position(toRenderPosition).addComponent(Y_COMPONENT, movement.getState().getCameraElevation())));
         }
-        applyAnimation(gameTickFraction);
+        getHeldItem().applyAnimation(gameTickFraction, lastInteractionTick, this);
     }
 
     @Override
@@ -81,11 +80,6 @@ public final class Player extends Entity {
         if (canDoActiveActions()) interactionHandler.updateGameTick();
         renderer.updateGameTick();
         camera.updateGameTick();
-
-        long currentGameTick = Game.getServer().getCurrentGameTick();
-        if (canDoActiveActions() && currentGameTick >= lastInteractionTick + IntSettings.BREAK_PLACE_INTERVALL.value()
-                && (Input.isKeyPressed(KeySettings.DESTROY) || Input.isKeyPressed(KeySettings.USE)))
-            lastInteractionTick = currentGameTick;
     }
 
     @Override
@@ -115,17 +109,15 @@ public final class Player extends Entity {
         movement.handleInput(button, action);
         interactionHandler.handleActiveInput(button, action);
         hotbar.handleInput(button, action);
-        if (button == KeySettings.ROTATE_SHAPE_FORWARD.keybind() && action == GLFW_PRESS && getHeldPlaceable() != null) {
+        if (button == KeySettings.ROTATE_SHAPE_FORWARD.keybind() && action == GLFW_PRESS && getHeldItem() instanceof Placeable placeable) {
             renderer.invalidateHologram();
-            getHeldPlaceable().rotateForwards();
+            placeable.rotateForwards();
         }
-        if (button == KeySettings.ROTATE_SHAPE_BACKWARD.keybind() && action == GLFW_PRESS && getHeldPlaceable() != null) {
+        if (button == KeySettings.ROTATE_SHAPE_BACKWARD.keybind() && action == GLFW_PRESS && getHeldItem() instanceof Placeable placeable) {
             renderer.invalidateHologram();
-            getHeldPlaceable().rotateBackwards();
+            placeable.rotateBackwards();
         }
 
-        if (action == GLFW_PRESS && (button == KeySettings.DESTROY.keybind() || button == KeySettings.USE.keybind()))
-            lastInteractionTick = Game.getServer().getCurrentGameTick();
         if (button == KeySettings.ZOOM.keybind() && action != GLFW_REPEAT) camera.setZoomed(action == GLFW_PRESS);
     }
 
@@ -158,21 +150,23 @@ public final class Player extends Entity {
         if (ToggleSettings.SCROLL_HOTBAR.value()) hotbar.setSelectedSlot(hotbar.getSelectedSlot() + (yScroll < 0.0 ? 1 : -1));
     }
 
-    @MainThread
-    public void applyAnimation(float gameTickFraction) {
-        final int animationLength = 8;
-        long currentTick = Game.getServer().getCurrentGameTick();
-        if (currentTick > lastInteractionTick + animationLength) return;
-
-        float ticksPassed = Math.min(gameTickFraction + (currentTick - lastInteractionTick), animationLength);
-
-        getRenderEntity().transforms()[PlayerAnimator.RIGHT_ARM]
-                .rotate((float) Math.sin(ticksPassed * Math.PI / animationLength), 0, 0, 1)
-                .rotate((float) Math.sin(ticksPassed * Math.PI * 2 / animationLength) * (1 - ticksPassed / animationLength) * 2, 1, 0, 0);
+    @Override
+    public Item getHeldItem() {
+        return hotbar.getSelectedItem();
     }
 
-    public Placeable getHeldPlaceable() {
-        return hotbar.getSelectedMaterial();
+    @Override
+    public int getArmTransformIndex() {
+        return PlayerAnimator.RIGHT_ARM;
+    }
+
+    @Override
+    public Vector3f getHandPosition() {
+        return new Vector3f(0, -10, 0);
+    }
+
+    public void setLastInteractionTick() {
+        lastInteractionTick = Game.getServer().getCurrentGameTick();
     }
 
     public MeshCollector getMeshCollector() {
