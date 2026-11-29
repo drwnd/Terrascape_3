@@ -127,7 +127,7 @@ public final class Renderer extends Renderable {
         shader.setUniform("time", time);
         shader.setUniform("sunDirection", getSunDirection(time));
         shader.setTextureUniform("textures", materialsTexture);
-        shader.setTextureUniform("properties", AssetManager.get(TextureArrays.PROPERTIES));
+        shader.setTextureUniform("propertiesTextures", AssetManager.get(TextureArrays.PROPERTIES));
 
         glEnable(GL_DEPTH_TEST);
     }
