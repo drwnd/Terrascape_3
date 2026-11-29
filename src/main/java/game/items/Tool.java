@@ -5,6 +5,7 @@ import core.utils.MainThread;
 import core.utils.Saver;
 
 import game.assets.StructureIdentifier;
+import game.entities.Entity;
 import game.player.interaction.InteractionHandler;
 import game.player.interaction.PlaceDestroyInfo;
 import game.player.interaction.PlacingState;
@@ -14,6 +15,7 @@ import game.server.generation.Structure;
 import game.utils.ServerThread;
 
 import org.joml.Matrix4f;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 public final class Tool extends Item {
@@ -58,11 +60,32 @@ public final class Tool extends Item {
 
     @Override
     @MainThread
-    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition) {
-        return super.getModelMatrixWhenHeld(handPosition)
-                .translate(0, 0, type.getHeldOffset())
+    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition, long currentGameTick, float gameTickFraction) {
+        float ticksPassed = gameTickFraction + (currentGameTick - lastUsageTick);
+        Vector2f angles = isAnimationPlaying(lastUsageTick, currentGameTick) ? type.getHeldAngle(ticksPassed) : null;
+        float xAngle = angles == null ? 0 : angles.x;
+        float yAngle = angles == null ? 0 : angles.y;
+
+        return super.getModelMatrixWhenHeld(handPosition, currentGameTick, gameTickFraction)
+                .rotate(xAngle, 1, 0, 0)
+                .translate(0, 0, type.getHeldOffset(lastUsageTick, currentGameTick, gameTickFraction))
                 .rotate((float) -Math.PI * 0.5F, 1, 0, 0)
-                .rotate((float) Math.PI, 0, 1, 0);
+                .rotate((float) Math.PI + yAngle, 0, 1, 0);
+    }
+
+    @Override
+    @MainThread
+    public void applyAnimation(float gameTickFraction, long lastUsageTick, Entity entity) {
+        int animationLength = getAnimationLength();
+        long currentTick = Game.getServer().getCurrentGameTick();
+        if (currentTick > lastUsageTick + animationLength) return;
+
+        float ticksPassed = Math.min(gameTickFraction + (currentTick - lastUsageTick), animationLength);
+        Matrix4f transform = entity.getRenderEntity().transforms()[entity.getArmTransformIndex()];
+        this.lastUsageTick = lastUsageTick;
+
+        boolean hasCustomAnimation = type.applyAnimation(ticksPassed, transform);
+        if (!hasCustomAnimation) super.applyAnimation(gameTickFraction, lastUsageTick, entity);
     }
 
     @Override
@@ -99,6 +122,7 @@ public final class Tool extends Item {
         return new StructureIdentifier("%s_%s".formatted(grade.name(), type.name()));
     }
 
+    private long lastUsageTick;
     private final ToolType type;
     private final ToolGrade grade;
     private final StructureIdentifier structureIdentifier;

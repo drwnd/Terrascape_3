@@ -4,6 +4,7 @@ import core.language.Translatable;
 import core.utils.MainThread;
 import core.utils.Saver;
 
+import game.entities.Entity;
 import game.player.interaction.InteractionHandler;
 import game.player.interaction.PlaceDestroyInfo;
 import game.player.interaction.PlacingState;
@@ -42,6 +43,23 @@ public abstract class Item implements Saver.Savable, Translatable {
         info.setUsed(Game.getServer().getCurrentGameTick());
     }
 
+    @MainThread
+    public void applyAnimation(float gameTickFraction, long lastUsageTick, Entity entity) {
+        int animationLength = getAnimationLength();
+        long currentTick = Game.getServer().getCurrentGameTick();
+        if (currentTick > lastUsageTick + animationLength) return;
+
+        float ticksPassed = Math.min(gameTickFraction + (currentTick - lastUsageTick), animationLength);
+
+        entity.getRenderEntity().transforms()[entity.getArmTransformIndex()]
+                .rotate((float) Math.sin(ticksPassed * Math.PI / animationLength), 0, 0, 1)
+                .rotate((float) Math.sin(ticksPassed * Math.PI * 2 / animationLength) * (1 - ticksPassed / animationLength) * 2, 1, 0, 0);
+    }
+
+    public boolean isAnimationPlaying(long animationStartTick, long currentGameTick) {
+        return currentGameTick < animationStartTick + getAnimationLength();
+    }
+
     @Override
     public String translationFileName() {
         return "items";
@@ -60,7 +78,7 @@ public abstract class Item implements Saver.Savable, Translatable {
 
     public abstract PlacingState getPlacingState(VoxelTarget currentTarget, boolean isLocked, boolean isRepeat);
 
-    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition) {
+    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition, long currentGameTick, float gameTickFraction) {
         return new Matrix4f().translate(handPosition);
     }
 

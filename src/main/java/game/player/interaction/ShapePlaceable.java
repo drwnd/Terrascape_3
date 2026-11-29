@@ -112,8 +112,8 @@ public abstract class ShapePlaceable extends Placeable {
     }
 
     @Override
-    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition) {
-        return super.getModelMatrixWhenHeld(handPosition)
+    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition, long currentGameTick, float gameTickFraction) {
+        return super.getModelMatrixWhenHeld(handPosition, currentGameTick, gameTickFraction)
                 .translate(0, 0, -2)
                 .rotate((float) Math.PI * 0.25F, 1, 0, 0)
                 .rotate((float) Math.PI * 0.25F, 0, 1, 0)

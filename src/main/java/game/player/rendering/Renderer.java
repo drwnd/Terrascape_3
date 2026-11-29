@@ -499,7 +499,8 @@ public final class Renderer extends Renderable {
             if (state.hideHeadInFirstPerson()) transforms[PlayerAnimator.HEAD].zero();
             if (state.hideBodyInFirstPerson()) transforms[PlayerAnimator.BODY].zero();
             if (ToggleSettings.HIDE_BODY_IN_FIRST_PERSON.value())
-                for (Matrix4f transform : transforms) transform.zero();
+                for (int index = 0; index < transforms.length; index++)
+                    if (index != PlayerAnimator.RIGHT_ARM) transforms[index].zero();
         }
         renderEntities(shader, cameraPosition, projectionViewMatrix);
     }
@@ -558,7 +559,7 @@ public final class Renderer extends Renderable {
 
         StructureModel heldItemModel = renderEntity.getHeldItemModel();
         if (!heldItemModel.canRender()) return;
-        Matrix4f modelMatrix = entity.getHeldItem().getModelMatrixWhenHeld(entity.getHandPosition());
+        Matrix4f modelMatrix = entity.getHeldItem().getModelMatrixWhenHeld(entity.getHandPosition(), currentGameTick, gameTickFraction);
         Matrix4f parentTransform = renderEntity.parentedTransforms()[entity.getArmTransformIndex()];
         parentTransform.mul(modelMatrix, modelMatrix);
 
@@ -1113,7 +1114,6 @@ public final class Renderer extends Renderable {
         createShadowTextures();
         createShadowFrameBuffers();
     }
-
 
 
     @MainThread

@@ -46,6 +46,10 @@ public final class MathUtils {
         return (float) (value - Math.floor(value));
     }
 
+    public static float lerp(float start, float end, float t) {
+        return start + (end - start) * t;
+    }
+
     public static double smoothInOutQuad(double x, double lowBound, double highBound) {
         // Maps centerX ∈ [lowBound, highBound] to [0, 1]
         x -= lowBound;

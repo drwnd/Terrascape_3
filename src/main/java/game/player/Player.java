@@ -68,7 +68,7 @@ public final class Player extends Entity {
             toRenderPosition.set(position).add(movementThisTick.x, movementThisTick.y, movementThisTick.z);
             camera.setPosition(camera.applyPerspectiveOffset(new Position(toRenderPosition).addComponent(Y_COMPONENT, movement.getState().getCameraElevation())));
         }
-        applyAnimation(gameTickFraction);
+        getHeldItem().applyAnimation(gameTickFraction, lastInteractionTick, this);
     }
 
     @Override
@@ -148,19 +148,6 @@ public final class Player extends Entity {
         }
 
         if (ToggleSettings.SCROLL_HOTBAR.value()) hotbar.setSelectedSlot(hotbar.getSelectedSlot() + (yScroll < 0.0 ? 1 : -1));
-    }
-
-    @MainThread
-    public void applyAnimation(float gameTickFraction) {
-        int animationLength = getHeldItem().getAnimationLength();
-        long currentTick = Game.getServer().getCurrentGameTick();
-        if (currentTick > lastInteractionTick + animationLength) return;
-
-        float ticksPassed = Math.min(gameTickFraction + (currentTick - lastInteractionTick), animationLength);
-
-        getRenderEntity().transforms()[PlayerAnimator.RIGHT_ARM]
-                .rotate((float) Math.sin(ticksPassed * Math.PI / animationLength), 0, 0, 1)
-                .rotate((float) Math.sin(ticksPassed * Math.PI * 2 / animationLength) * (1 - ticksPassed / animationLength) * 2, 1, 0, 0);
     }
 
     @Override
