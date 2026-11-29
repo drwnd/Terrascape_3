@@ -9,6 +9,7 @@ import game.server.Game;
 import game.server.generation.Structure;
 import game.utils.Position;
 
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 public final class SpawnEgg extends Item {
@@ -46,6 +47,13 @@ public final class SpawnEgg extends Item {
     @Override
     public Structure getStructure() {
         return AssetManager.get(entityType.getStructureIdentifier());
+    }
+
+    @Override
+    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition, long currentGameTick, float gameTickFraction) {
+        return super.getModelMatrixWhenHeld(handPosition, currentGameTick, gameTickFraction)
+                .translate(0, -4, -2)
+                .rotate((float) -Math.PI * 0.125F, 1, 0, 0);
     }
 
     @Override

@@ -6,6 +6,7 @@ import core.utils.Saver;
 import core.utils.Vector3l;
 
 import game.assets.StructureIdentifier;
+import game.items.Item;
 import game.items.ItemType;
 import game.server.Chunk;
 import game.server.Game;
@@ -13,6 +14,9 @@ import game.server.World;
 import game.server.generation.Structure;
 import game.server.generation.WorldGeneration;
 import game.server.saving.ChunkSaver;
+
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 
@@ -80,7 +84,12 @@ public final class ChunkRebuildPlaceable extends Placeable {
     @Override
     @MainThread
     public Structure getHeldStructure() {
-        return AssetManager.get(new StructureIdentifier("BLUEPRINT"));
+        return AssetManager.get(new StructureIdentifier("MINI_BLUEPRINT"));
+    }
+
+    @Override
+    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition, long currentGameTick, float gameTickFraction) {
+        return Item.getSimpleHeldModelMatrix(handPosition);
     }
 
     @Override

@@ -7,6 +7,7 @@ import core.utils.Saver;
 import core.utils.Vector3l;
 
 import game.assets.StructureIdentifier;
+import game.items.Item;
 import game.items.ItemType;
 import game.player.sound.PlaceBreakSound;
 import game.server.Chunk;
@@ -21,6 +22,7 @@ import game.utils.Transformation;
 import game.utils.Utils;
 
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector3i;
 
 import java.util.ArrayList;
@@ -96,7 +98,12 @@ public final class StructurePlaceable extends Placeable {
     @Override
     @MainThread
     public Structure getHeldStructure() {
-        return AssetManager.get(new StructureIdentifier("BLUEPRINT"));
+        return AssetManager.get(new StructureIdentifier("MINI_BLUEPRINT"));
+    }
+
+    @Override
+    public Matrix4f getModelMatrixWhenHeld(Vector3f handPosition, long currentGameTick, float gameTickFraction) {
+        return Item.getSimpleHeldModelMatrix(handPosition);
     }
 
     @Override

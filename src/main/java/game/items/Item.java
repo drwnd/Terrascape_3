@@ -82,6 +82,14 @@ public abstract class Item implements Saver.Savable, Translatable {
         return new Matrix4f().translate(handPosition);
     }
 
+    public static Matrix4f getSimpleHeldModelMatrix(Vector3f handPosition) {
+        return new Matrix4f().translate(handPosition)
+                .translate(0, 0, -4)
+                .rotate((float) Math.PI * 0.25F, 1, 0, 0)
+                .rotate((float) Math.PI * 0.25F, 0, 1, 0)
+                .rotate((float) Math.PI * 0.25F, 0, 0, 1);
+    }
+
     public int getReach() {
         return IntSettings.REACH.value();
     }
