@@ -8,7 +8,6 @@ import game.player.rendering.MeshCollector;
 import game.player.rendering.MeshGenerator;
 import game.server.*;
 import game.settings.IntSettings;
-import game.utils.Status;
 import game.utils.Utils;
 
 import java.util.concurrent.Callable;
@@ -49,13 +48,13 @@ record ChunkColumnMesher(long chunkX, long playerChunkY, long chunkZ, int lod,
     }
 
     @WorkerThread
-    private Mesh generateMesh(MeshGenerator generator, long chunkY,
-                              Chunk[] center, Chunk[] north, Chunk[] west, Chunk[] south, Chunk[] east) {
+    private Mesh generateMesh(MeshGenerator generator, long chunkY, Chunk[] center, Chunk[] north, Chunk[] west, Chunk[] south, Chunk[] east) {
         int chunkIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod);
         int mask = Game.getWorld().RENDERED_WORLD_WIDTH_MASK;
-        ChunkID expectedId = new ChunkID(chunkX, chunkY, chunkZ, lod);
 
         MeshCollector meshCollector = Game.getPlayer().getMeshCollector();
+        if (meshCollector.isMeshed(chunkIndex, lod)) return null;
+
         Chunk chunk = center[(int) chunkY & mask];
         Chunk northChunk = north[(int) chunkY & mask];
         Chunk topChunk = center[(int) chunkY + 1 & mask];
@@ -65,25 +64,6 @@ record ChunkColumnMesher(long chunkX, long playerChunkY, long chunkZ, int lod,
         Chunk eastChunk = east[(int) chunkY & mask];
         ChunkNeighbors neighbors = new ChunkNeighbors(northChunk, topChunk, westChunk, southChunk, bottomChunk, eastChunk);
 
-        //TODO remove this block
-        if (!northChunk.ID.equals(chunkX, chunkY, chunkZ + 1)) throw new IllegalStateException();
-        if (!topChunk.ID.equals(chunkX, chunkY + 1, chunkZ)) throw new IllegalStateException();
-        if (!westChunk.ID.equals(chunkX + 1, chunkY, chunkZ)) throw new IllegalStateException();
-        if (!southChunk.ID.equals(chunkX, chunkY, chunkZ - 1)) throw new IllegalStateException();
-        if (!bottomChunk.ID.equals(chunkX, chunkY - 1, chunkZ)) throw new IllegalStateException();
-        if (!eastChunk.ID.equals(chunkX - 1, chunkY, chunkZ)) throw new IllegalStateException();
-
-        boolean shouldGenerateMesh = false;
-        if (chunk == null)
-            Debug.err("to mesh chunk is null %d %d %d %d%n", chunkX, chunkY, chunkZ, lod);
-        else if (!chunk.ID.equals(expectedId))
-            Debug.err("Chunk has wrong ID %d %d %d %d is %s should be %s%n", chunkX, chunkY, chunkZ, lod, chunk.ID, expectedId);
-        else if (chunk.getGenerationStatus() != Status.DONE)
-            Debug.err("to mesh chunk hasn't been generated %s%d %d %d %d%n", chunk.getGenerationStatus().name(), chunkX, chunkY, chunkZ, lod);
-        else if (neighbors.areUnGenerated())
-            Debug.err("Chunk neighbors aren't generated %d %d %d %d%n", chunkX, chunkY, chunkZ, lod);
-        else shouldGenerateMesh = !meshCollector.isMeshed(chunkIndex, lod);
-
-        return shouldGenerateMesh ? generator.generateMesh(chunk, neighbors) : null;
+        return generator.generateMesh(chunk, neighbors);
     }
 }

@@ -47,8 +47,9 @@ record ChunkColumnGenerator(long chunkX, long playerChunkY, long chunkZ, int lod
     @WorkerThread
     private Chunk generateChunk(ChunkSaver saver, long chunkY, GenerationData generationData) {
         Chunk chunk = saver.load(chunkX, chunkY, chunkZ, lod);
-        if (chunk.getGenerationStatus() == Status.IN_PROGRESS) throw new IllegalStateException("Attempting to generate chunk that is already IN_PROGRESS");
-        if (chunk.getGenerationStatus() != Status.NOT_STARTED) return chunk;
+        Status generationStatus = chunk.getGenerationStatus();
+        if (generationStatus == Status.IN_PROGRESS) throw new IllegalStateException("Attempting to generate chunk that is already IN_PROGRESS");
+        if (generationStatus != Status.NOT_STARTED) return chunk;
         WorldGeneration.generate(chunk, generationData);
         return chunk;
     }

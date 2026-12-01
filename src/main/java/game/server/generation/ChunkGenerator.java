@@ -97,7 +97,7 @@ public final class ChunkGenerator {
     @MainThread
     public void cleanUp() {
         synchronized (executor) {
-            cancelAllFutures(true);
+            cancelAllFutures();
             executor.shutdown();
 
             try {
@@ -205,19 +205,18 @@ public final class ChunkGenerator {
 
     @ServerThread
     private void cancelWaitAndClear() {
-        executor.getQueue().clear();
-        cancelAllFutures(false);
+        cancelQueuedTasksAndWait();
 
         for (int lod = 0; lod < chunkFutures.length; lod++)
             for (int chunkIndex = 0; chunkIndex < chunkFutures[lod].length; chunkIndex++) {
                 Future<Chunk[]> future = chunkFutures[lod][chunkIndex];
                 if (future == null) continue;
-                Chunk[] chunks = waitForFuture(future);
+                Chunk[] chunks = getIfDone(future);
                 handleChunkResult(lod, chunkIndex, chunks, Game.getWorld());
             }
 
         for (Future<Mesh[]> future : meshFutures) {
-            Mesh[] meshes = waitForFuture(future);
+            Mesh[] meshes = getIfDone(future);
             handleMeshResult(meshes, Game.getPlayer().getMeshCollector());
         }
 
@@ -226,7 +225,38 @@ public final class ChunkGenerator {
         for (boolean[] booleans : chunksValid) Arrays.fill(booleans, false);
     }
 
-    private <T> T waitForFuture(Future<T> future) {
+    private void cancelQueuedTasksAndWait() {
+        for (Runnable task : executor.getQueue())
+            if (task instanceof Future<?> future) future.cancel(false);
+        executor.getQueue().clear();
+
+        boolean interrupted = false;
+        try {
+            for (Future<Chunk[]>[] futures : chunkFutures)
+                for (Future<Chunk[]> future : futures)
+                    if (future != null) interrupted |= wait(future);
+            for (Future<?> future : meshFutures) interrupted |= wait(future);
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+    private static boolean wait(Future<?> future) {
+        boolean interrupted = false;
+        while (true) {
+            try {
+                future.get();
+                break;
+            } catch (InterruptedException exception) {
+                interrupted = true;
+            } catch (ExecutionException | CancellationException exception) {
+                break;
+            }
+        }
+        return interrupted;
+    }
+
+    private static <T> T getIfDone(Future<T> future) {
         try {
             return future.get();
         } catch (Exception _) {
@@ -252,12 +282,12 @@ public final class ChunkGenerator {
         }
     }
 
-    private void cancelAllFutures(boolean interrupt) {
+    private void cancelAllFutures() {
         for (Future<Chunk[]>[] futures : chunkFutures)
             for (Future<Chunk[]> future : futures)
-                if (future != null) future.cancel(interrupt);
+                if (future != null) future.cancel(true);
 
-        for (Future<Mesh[]> future : meshFutures) future.cancel(interrupt);
+        for (Future<Mesh[]> future : meshFutures) future.cancel(true);
     }
 
     @ServerThread
