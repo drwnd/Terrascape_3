@@ -68,7 +68,7 @@ public final class Game {
         server = new Server(server);
         player.getMeshCollector().uploadMeshes(Integer.MAX_VALUE);
         world = new World(world, true);
-        player.updateRenderDistance(oldRenderDistance);
+        player.updateRenderDistance();
 
         server.startTicks();
     }
@@ -77,6 +77,7 @@ public final class Game {
     public static void updateLodCount(int oldLodCount) {
         if (world == null || oldLodCount == IntSettings.LOD_COUNT.value()) return;
         server = new Server(server);
+        player.getMeshCollector().uploadMeshes(Integer.MAX_VALUE);
         world = new World(world, false);
         player.updateLodCount();
 

@@ -268,10 +268,9 @@ public final class Server implements CrashCallback {
         }
 
         synchronized (generator) {
-            if ((!oldPlayerPosition.sharesChunkWith(newPlayerPosition) || generatorRestartScheduled) && ToggleSettings.CULLING_COMPUTATION.value()) {
-                generator.restart();
-                generatorRestartScheduled = false;
-            }
+            boolean restart = (!oldPlayerPosition.sharesChunkWith(newPlayerPosition) || generatorRestartScheduled) && ToggleSettings.CULLING_COMPUTATION.value();
+            generator.updateGameTick(restart);
+            generatorRestartScheduled = false;
         }
 
         removeOldChatMessages(IntSettings.MAX_CHAT_MESSAGE_COUNT.value());

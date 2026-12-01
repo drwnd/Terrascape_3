@@ -9,11 +9,14 @@ import game.server.saving.ChunkSaver;
 import game.settings.IntSettings;
 import game.utils.Status;
 
-record ChunkColumnGenerator(long chunkX, long playerChunkY, long chunkZ, int lod) implements Runnable {
+import java.util.concurrent.Callable;
+
+record ChunkColumnGenerator(long chunkX, long playerChunkY, long chunkZ, int lod) implements Callable<Chunk[]> {
 
     @Override
     @WorkerThread
-    public void run() {
+    public Chunk[] call() {
+        Chunk[] chunks = new Chunk[Game.getWorld().RENDERED_WORLD_WIDTH];
         GenerationData generationData;
         ChunkSaver saver = new ChunkSaver();
 
@@ -24,12 +27,13 @@ record ChunkColumnGenerator(long chunkX, long playerChunkY, long chunkZ, int lod
             Debug.err(exception.getClass());
             Debug.err(exception);
             Debug.err("X:%d Z:%d%n", chunkX, chunkZ);
-            return;
+            return chunks;
         }
 
         for (long chunkY = playerChunkY - IntSettings.RENDER_DISTANCE.value() - 1; chunkY != playerChunkY + IntSettings.RENDER_DISTANCE.value() + 2; chunkY++) {
             try {
-                generateChunk(saver, chunkY, generationData);
+                Chunk chunk = generateChunk(saver, chunkY, generationData);
+                chunks[(int) chunkY & Game.getWorld().RENDERED_WORLD_WIDTH_MASK] = chunk;
             } catch (Exception exception) {
                 Debug.err("Generation:");
                 Debug.err(exception.getClass());
@@ -37,13 +41,15 @@ record ChunkColumnGenerator(long chunkX, long playerChunkY, long chunkZ, int lod
                 Debug.err("%d %d %d%n", chunkX, chunkY, chunkZ);
             }
         }
+        return chunks;
     }
 
     @WorkerThread
-    private void generateChunk(ChunkSaver saver, long chunkY, GenerationData generationData) {
+    private Chunk generateChunk(ChunkSaver saver, long chunkY, GenerationData generationData) {
         Chunk chunk = saver.load(chunkX, chunkY, chunkZ, lod);
-        if (chunk.getGenerationStatus() != Status.NOT_STARTED) return;
+        if (chunk.getGenerationStatus() == Status.IN_PROGRESS) throw new IllegalStateException("Attempting to generate chunk that is already IN_PROGRESS");
+        if (chunk.getGenerationStatus() != Status.NOT_STARTED) return chunk;
         WorldGeneration.generate(chunk, generationData);
-        Game.getWorld().storeChunk(chunk);
+        return chunk;
     }
 }
