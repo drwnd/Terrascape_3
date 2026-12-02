@@ -24,7 +24,7 @@ public final class ChunkGenerator {
 
     @MainThread
     public ChunkGenerator() {
-        executor = (ThreadPoolExecutor) Executors.newFixedThreadPool(NUMBER_OF_GENERATION_THREADS);
+        executor = (ThreadPoolExecutor) Executors.newFixedThreadPool(IntSettings.GENERATION_THREADS.value());
         width = MathUtils.nextLargestPowOf2(IntSettings.RENDER_DISTANCE.value() * 2 + 3);
         mask = width - 1;
         int lodCount = IntSettings.LOD_COUNT.value();
@@ -40,7 +40,7 @@ public final class ChunkGenerator {
         long playerChunkY = playerPosition.y >>> CHUNK_SIZE_BITS;
         long playerChunkZ = playerPosition.z >>> CHUNK_SIZE_BITS;
 
-        try (ThreadPoolExecutor executor = (ThreadPoolExecutor) Executors.newFixedThreadPool(NUMBER_OF_GENERATION_THREADS)) {
+        try (ThreadPoolExecutor executor = (ThreadPoolExecutor) Executors.newFixedThreadPool(IntSettings.GENERATION_THREADS.value())) {
             executor.submit(new ChunkColumnGenerator(playerChunkX + 0, playerChunkY, playerChunkZ + 1, 0));
             executor.submit(new ChunkColumnGenerator(playerChunkX + 0, playerChunkY, playerChunkZ + 0, 0));
             executor.submit(new ChunkColumnGenerator(playerChunkX + 0, playerChunkY, playerChunkZ - 1, 0));
@@ -123,6 +123,7 @@ public final class ChunkGenerator {
 
     @ServerThread
     private void submitTasks(long playerChunkX, long playerChunkY, long playerChunkZ) {
+        resizeExecutorPool();
         for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
             long lodPlayerX = playerChunkX >> lod;
             long lodPlayerY = playerChunkY >> lod;
@@ -190,6 +191,21 @@ public final class ChunkGenerator {
 
         chunkFuture = new KnownChunksFuture(getKnownChunks(chunkX, chunkZ, lod));
         return chunkFutures[lod][index] = chunkFuture;
+    }
+
+    @ServerThread
+    private void resizeExecutorPool() {
+        int currentPoolSize = executor.getCorePoolSize();
+        int desiredPoolSize = IntSettings.GENERATION_THREADS.value();
+
+        if (currentPoolSize < desiredPoolSize) {
+            executor.setMaximumPoolSize(desiredPoolSize);
+            executor.setCorePoolSize(desiredPoolSize);
+        }
+        if (currentPoolSize > desiredPoolSize) {
+            executor.setCorePoolSize(desiredPoolSize);
+            executor.setMaximumPoolSize(desiredPoolSize);
+        }
     }
 
     private int getFutureIndex(long chunkX, long chunkZ) {
