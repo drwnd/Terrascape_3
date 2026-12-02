@@ -1,44 +1,26 @@
 package game.menus;
 
-import core.rendering_api.MenuInput;
 import core.settings.*;
-import core.utils.StringGetter;
-import core.language.CoreUiMessages;
 import core.renderables.*;
-import core.rendering_api.Window;
 
 import game.language.UiMessages;
 import game.settings.*;
 
 import core.utils.MainThread;
-import org.joml.Vector2f;
 
-import static org.lwjgl.glfw.GLFW.*;
-
-public final class SettingsMenu extends UiBackgroundElement {
+public final class SettingsMenu extends SettingsRenderable {
 
     @MainThread
     public SettingsMenu() {
-        super(new Vector2f(1.0F, 1.0F), new Vector2f(0.0F, 0.0F));
-
-        UiButton backButton = new UiButton(new Vector2f(0.25F, 0.1F), new Vector2f(0.05F, 0.85F), Window::popRenderable);
-        backButton.addRenderable(new TextElement(new Vector2f(0.15F, 0.5F), CoreUiMessages.BACK));
-        addRenderable(backButton);
-
-        int index = 0;
-        addSection(++index, SettingsMenu::createControlsSection, UiMessages.CONTROLS_SECTION);
-        addSection(++index, SettingsMenu::createRenderingSection, UiMessages.RENDERING_SECTION);
-        addSection(++index, AssetPackSection::new, UiMessages.ASSET_PACKS_SECTION);
-        addSection(++index, SettingsMenu::createUiSection, UiMessages.UI_CUSTOMIZATION_SECTION);
-        addSection(++index, SettingsMenu::createSoundSection, UiMessages.SOUND_SECTION);
-        addSection(++index, SettingsMenu::createDebugSection, UiMessages.DEBUG_SECTION);
-        addSection(++index, SettingsMenu::createDebugScreenSection, UiMessages.DEBUG_SCREEN_SECTION);
-    }
-
-    @MainThread
-    @Override
-    public void setOnTop() {
-        Window.setInput(input);
+        super(false, false);
+        addSection(createControlsSection(), UiMessages.CONTROLS_SECTION);
+        addSection(createRenderingSection(), UiMessages.RENDERING_SECTION);
+        addSection(new AssetPackSection(), UiMessages.ASSET_PACKS_SECTION);
+        addSection(createUiSection(), UiMessages.UI_CUSTOMIZATION_SECTION);
+        addSection(createSoundSection(), UiMessages.SOUND_SECTION);
+        addSection(createMiscellaneousSection(), UiMessages.MISCELLANEOUS_SECTION);
+        addSection(createDebugSection(), UiMessages.DEBUG_SECTION);
+        addSection(createDebugScreenSection(), UiMessages.DEBUG_SCREEN_SECTION);
     }
 
 
@@ -162,6 +144,15 @@ public final class SettingsMenu extends UiBackgroundElement {
     }
 
     @MainThread
+    private static CoreSettingsRenderable createMiscellaneousSection() {
+        CoreSettingsRenderable section = new CoreSettingsRenderable();
+
+        section.addSlider(IntSettings.GENERATION_THREADS);
+
+        return section;
+    }
+
+    @MainThread
     private static CoreSettingsRenderable createDebugSection() {
         CoreSettingsRenderable section = new CoreSettingsRenderable();
 
@@ -199,36 +190,5 @@ public final class SettingsMenu extends UiBackgroundElement {
         SettingsRenderable section = new SettingsRenderable();
         for (DebugScreenOptions debugOptions : DebugScreenOptions.values()) section.addDebugLineSetting(debugOptions);
         return section;
-    }
-
-    @MainThread
-    private void addSection(int sectionNumber, SectionCreator sectionCreator, StringGetter name) {
-        Vector2f sizeToParent = new Vector2f(0.6F, 0.1F);
-        Vector2f offsetToParent = new Vector2f(0.35F, 0.975F - sectionNumber * 0.125F);
-
-        UiButton sectionButton = new UiButton(sizeToParent, offsetToParent, () -> Window.pushRenderable(sectionCreator.getSection()));
-        sectionButton.addRenderable(new TextElement(new Vector2f(0.05F, 0.5F), name));
-
-        addRenderable(sectionButton);
-    }
-
-    private final SettingsMenuInput input = new SettingsMenuInput(this);
-
-    private interface SectionCreator {
-        Renderable getSection();
-    }
-
-    private static final class SettingsMenuInput extends MenuInput<SettingsMenu> {
-
-        @MainThread
-        private SettingsMenuInput(SettingsMenu menu) {
-            super(menu);
-        }
-
-        @Override
-        @MainThread
-        public void keyCallback(long window, int key, int scancode, int action, int mods) {
-            if (action == GLFW_PRESS && key == GLFW_KEY_ESCAPE) Window.popRenderable();
-        }
     }
 }

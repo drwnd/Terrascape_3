@@ -18,6 +18,11 @@ public class CoreSettingsRenderable extends UiBackgroundElement {
 
     @MainThread
     public CoreSettingsRenderable() {
+        this(true, true);
+    }
+
+    @MainThread
+    public CoreSettingsRenderable(boolean addApplyButton, boolean addResetAllButton) {
         super(new Vector2f(1.0F, 1.0F), new Vector2f(0.0F, 0.0F));
         scroller = new SideScroller(new Vector2f(0.05F, 0.95F), new Vector2f(0.95F, 0.025F), input);
         Vector2f sizeToParent = new Vector2f(0.1F, 0.1F);
@@ -26,37 +31,36 @@ public class CoreSettingsRenderable extends UiBackgroundElement {
         TextElement text = new TextElement(new Vector2f(0.15F, 0.5F), CoreUiMessages.BACK);
         backButton.addRenderable(text);
 
-        UiButton applyChangesButton = new UiButton(sizeToParent, new Vector2f(0.05F, 0.725F), getApplyChangesButtonAction());
-        text = new TextElement(new Vector2f(0.15F, 0.5F), CoreUiMessages.APPLY_SETTINGS);
-        applyChangesButton.addRenderable(text);
-
-        UiButton resetButton = new UiButton(sizeToParent, new Vector2f(0.05F, 0.575F), getResetSettingsButtonAction());
-        text = new TextElement(new Vector2f(0.15F, 0.5F), CoreUiMessages.RESET_ALL_SETTINGS);
-        resetButton.addRenderable(text);
+        if (addApplyButton) {
+            UiButton applyChangesButton = new UiButton(sizeToParent, new Vector2f(0.05F, 0.725F), getApplyChangesButtonAction());
+            text = new TextElement(new Vector2f(0.15F, 0.5F), CoreUiMessages.APPLY_SETTINGS);
+            applyChangesButton.addRenderable(text);
+            addRenderable(applyChangesButton);
+        }
+        if (addResetAllButton) {
+            UiButton resetButton = new UiButton(sizeToParent, new Vector2f(0.05F, 0.575F), getResetSettingsButtonAction());
+            text = new TextElement(new Vector2f(0.15F, 0.5F), CoreUiMessages.RESET_ALL_SETTINGS);
+            resetButton.addRenderable(text);
+            addRenderable(resetButton);
+        }
 
         addRenderable(backButton);
-        addRenderable(applyChangesButton);
-        addRenderable(resetButton);
         addRenderable(scroller);
     }
 
     @MainThread
     public void scrollSettingButtons(float scroll) {
-        Vector2f offset = new Vector2f(0, scroll);
+        for (Slider<? extends Number> slider : sliders) slider.move(0, scroll);
+        for (KeySelector keySelector : keySelectors) keySelector.move(0, scroll);
+        for (Toggle toggle : toggles) toggle.move(0, scroll);
+        for (OptionToggle option : options) option.move(0, scroll);
 
-        for (Slider<? extends Number> slider : sliders) slider.move(offset);
-        for (KeySelector keySelector : keySelectors) keySelector.move(offset);
-        for (Toggle toggle : toggles) toggle.move(offset);
-        for (OptionToggle option : options) option.move(offset);
-
-        for (UiButton resetButton : resetButtons) resetButton.move(offset);
-        for (Renderable renderable : movingRenderables) renderable.move(offset);
+        for (UiButton resetButton : resetButtons) resetButton.move(0, scroll);
+        for (Renderable renderable : movingRenderables) renderable.move(0, scroll);
     }
 
     public float getMaxScroll() {
-        int settingCount = Math.max(Math.max(Math.max(Math.max(Math.max(
-                sliders.size(), keySelectors.size()), toggles.size()), options.size()), resetButtons.size()), movingRenderables.size());
-        return settingCount * SETTING_DISTANCE - 1 + 0.025F;
+        return settingsCount * SETTING_DISTANCE - 1 + 0.025F;
     }
 
     @MainThread
@@ -64,6 +68,25 @@ public class CoreSettingsRenderable extends UiBackgroundElement {
         Window.popRenderable();
     }
 
+
+    @MainThread
+    public void addSection(CoreSettingsRenderable section, StringGetter sectionName) {
+        settingsCount++;
+        Vector2f sizeToParent = new Vector2f(0.6F, 0.1F);
+        Vector2f offsetToParent = new Vector2f(0.3125F, 1.0F - SETTING_DISTANCE * settingsCount);
+
+        UiButton sectionButton = new UiButton(sizeToParent, offsetToParent, (Vector2i _, int _, int action) -> {
+            if (action != GLFW_PRESS) return ButtonResult.IGNORE;
+            Window.pushRenderable(section);
+            return ButtonResult.SUCCESS;
+        });
+
+        TextElement textElement = new TextElement(new Vector2f(0.05F, 0.5F), sectionName);
+        sectionButton.addRenderable(textElement);
+
+        addRenderable(sectionButton);
+        movingRenderables.add(sectionButton);
+    }
 
     @MainThread
     public <T extends Number> void addSlider(NumberSetting<T> setting) {

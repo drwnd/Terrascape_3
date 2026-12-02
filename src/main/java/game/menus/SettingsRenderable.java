@@ -17,6 +17,16 @@ import static org.lwjgl.glfw.GLFW.*;
 public class SettingsRenderable extends CoreSettingsRenderable {
 
     @MainThread
+    public SettingsRenderable() {
+
+    }
+
+    @MainThread
+    public SettingsRenderable(boolean addApplyButton, boolean addResetAllButton) {
+        super(addApplyButton, addResetAllButton);
+    }
+
+    @MainThread
     public void addDebugLineSetting(DebugScreenOptions debugLine) {
         settingsCount++;
 
@@ -42,10 +52,5 @@ public class SettingsRenderable extends CoreSettingsRenderable {
             visibilityOption.setToDefault();
             return ButtonResult.SUCCESS;
         });
-    }
-
-    @Override
-    public float getMaxScroll() {
-        return movingRenderables.size() * SETTING_DISTANCE - 1 + 0.025F;
     }
 }

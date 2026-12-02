@@ -177,8 +177,7 @@ public final class CustomShapeTab extends Renderable implements InventoryTab {
 
     @MainThread
     private void moveMaterialButtons(float movement) {
-        Vector2f offset = new Vector2f(0.0F, movement);
-        for (CubeDisplay button : cubeDisplays) button.display().move(offset);
+        for (CubeDisplay button : cubeDisplays) button.display().move(0, movement);
     }
 
     @MainThread
