@@ -41,22 +41,26 @@ public final class ChunkGenerator {
         long playerChunkZ = playerPosition.z >>> CHUNK_SIZE_BITS;
 
         try (ThreadPoolExecutor executor = (ThreadPoolExecutor) Executors.newFixedThreadPool(IntSettings.GENERATION_THREADS.value())) {
-            executor.submit(new ChunkColumnGenerator(playerChunkX + 0, playerChunkY, playerChunkZ + 1, 0));
-            executor.submit(new ChunkColumnGenerator(playerChunkX + 0, playerChunkY, playerChunkZ + 0, 0));
-            executor.submit(new ChunkColumnGenerator(playerChunkX + 0, playerChunkY, playerChunkZ - 1, 0));
-            executor.submit(new ChunkColumnGenerator(playerChunkX + 1, playerChunkY, playerChunkZ + 1, 0));
-            executor.submit(new ChunkColumnGenerator(playerChunkX + 1, playerChunkY, playerChunkZ + 0, 0));
-            executor.submit(new ChunkColumnGenerator(playerChunkX + 1, playerChunkY, playerChunkZ - 1, 0));
-            executor.submit(new ChunkColumnGenerator(playerChunkX - 1, playerChunkY, playerChunkZ + 1, 0));
-            executor.submit(new ChunkColumnGenerator(playerChunkX - 1, playerChunkY, playerChunkZ + 0, 0));
-            executor.submit(new ChunkColumnGenerator(playerChunkX - 1, playerChunkY, playerChunkZ - 1, 0));
+            ArrayList<Future<Chunk[]>> futures = new ArrayList<>(9);
+            futures.add(executor.submit(new ChunkColumnGenerator(playerChunkX + 0, playerChunkY, playerChunkZ + 1, 0)));
+            futures.add(executor.submit(new ChunkColumnGenerator(playerChunkX + 0, playerChunkY, playerChunkZ + 0, 0)));
+            futures.add(executor.submit(new ChunkColumnGenerator(playerChunkX + 0, playerChunkY, playerChunkZ - 1, 0)));
+            futures.add(executor.submit(new ChunkColumnGenerator(playerChunkX + 1, playerChunkY, playerChunkZ + 1, 0)));
+            futures.add(executor.submit(new ChunkColumnGenerator(playerChunkX + 1, playerChunkY, playerChunkZ + 0, 0)));
+            futures.add(executor.submit(new ChunkColumnGenerator(playerChunkX + 1, playerChunkY, playerChunkZ - 1, 0)));
+            futures.add(executor.submit(new ChunkColumnGenerator(playerChunkX - 1, playerChunkY, playerChunkZ + 1, 0)));
+            futures.add(executor.submit(new ChunkColumnGenerator(playerChunkX - 1, playerChunkY, playerChunkZ + 0, 0)));
+            futures.add(executor.submit(new ChunkColumnGenerator(playerChunkX - 1, playerChunkY, playerChunkZ - 1, 0)));
 
+            World world = Game.getWorld();
+            for (Future<Chunk[]> future : futures) handleChunkResult(future.get(), world);
             executor.shutdown();
-
             //noinspection ResultOfMethodCallIgnored
             executor.awaitTermination(250, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException ignore) {
+
+        } catch (InterruptedException | ExecutionException exception) {
             Debug.err("Executor failed to generate immediate surroundings.");
+            Debug.err(exception);
         }
     }
 
@@ -292,6 +296,10 @@ public final class ChunkGenerator {
     private void handleChunkResult(int lod, int index, Chunk[] chunks, World world) {
         if (chunks == null) return;
         chunksValid[lod][index] = true;
+        handleChunkResult(chunks, world);
+    }
+
+    private static void handleChunkResult(Chunk[] chunks, World world) {
         for (Chunk chunk : chunks) {
             if (chunk == null) continue;
             world.storeChunk(chunk);
