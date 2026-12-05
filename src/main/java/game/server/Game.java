@@ -81,7 +81,7 @@ public final class Game {
         world = new World(world, false);
         player.updateLodCount();
 
-        if (oldLodCount < IntSettings.LOD_COUNT.value()) ChunkSaver.generateHigherLODs();
+        if (oldLodCount < IntSettings.LOD_COUNT.value()) ChunkSaver.generateHigherLODs(oldLodCount, IntSettings.LOD_COUNT.value(), true);
         else World.deleteHigherLODs(IntSettings.LOD_COUNT.value());
 
         server.startTicks();
