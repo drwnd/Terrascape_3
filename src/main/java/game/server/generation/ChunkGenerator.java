@@ -119,6 +119,7 @@ public final class ChunkGenerator {
     private void restart() {
         Vector3l playerChunkPosition = Game.getPlayer().getPosition().getChunkCoordinate();
         synchronized (executor) {
+            if (executor.isTerminating() || executor.isTerminated() || executor.isShutdown()) return;
             cancelWaitAndClear();
             Server.unloadDistantChunks(playerChunkPosition);
             submitTasks(playerChunkPosition.x, playerChunkPosition.y, playerChunkPosition.z);
