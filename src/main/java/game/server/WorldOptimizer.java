@@ -2,12 +2,22 @@ package game.server;
 
 import core.rendering_api.Debug;
 import core.utils.FileManager;
+
 import game.server.generation.WorldGeneration;
 import game.server.saving.ChunkSaver;
+import game.settings.IntSettings;
+
 import core.utils.MainThread;
+import core.utils.WorkerThread;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public final class WorldOptimizer {
 
@@ -23,8 +33,7 @@ public final class WorldOptimizer {
         int deletedChunkCount = deleteRedundantChunks();
         Debug.log("Deleted %s redundant chunks. Took %sms%n", deletedChunkCount, (System.nanoTime() - start) / 1_000_000);
 
-        ChunkSaver.generateHigherLODs();
-
+        ChunkSaver.generateHigherLODs(1, IntSettings.LOD_COUNT.value(), false);
         Game.removeTemporaryWorld();
     }
 
@@ -36,38 +45,55 @@ public final class WorldOptimizer {
     @MainThread
     private static int deleteRedundantChunks() {
         File[] chunkFiles = FileManager.getChildren(ChunkSaver.getSaveFileLocation(0));
-        ChunkSaver saver = new ChunkSaver();
+        ArrayList<ChunkChecker> tasks = new ArrayList<>(chunkFiles.length);
 
-        int counter = 0;
         for (File chunkFile : chunkFiles) {
             if (chunkFile == null) continue;
-            boolean deleted = deleteIfRedundant(saver, chunkFile);
-            if (deleted) counter++;
+            tasks.add(new ChunkChecker(chunkFile));
         }
+
+        List<Future<Boolean>> futures;
+        try (ExecutorService executor = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())) {
+            futures = executor.invokeAll(tasks);
+        } catch (Exception exception) {
+            Debug.err(exception);
+            return -1;
+        }
+
+        int counter = 0;
+        for (Future<Boolean> future : futures) if (future.resultNow()) counter++;
+
         return counter;
     }
 
-    @MainThread
-    private static boolean deleteIfRedundant(ChunkSaver saver, File chunkFile) {
-        Chunk savedChunk = saver.load(chunkFile.toPath());
-        if (savedChunk == null) return delete(chunkFile);
-        Chunk worldChunk = new Chunk(savedChunk.X, savedChunk.Y, savedChunk.Z, savedChunk.LOD);
+    private record ChunkChecker(File chunkFile) implements Callable<Boolean> {
 
-        WorldGeneration.generate(worldChunk);
-        Game.getWorld().storeChunk(worldChunk);
+        @Override
+        @WorkerThread
+        public Boolean call() {
+            try {
+                Chunk savedChunk = new ChunkSaver().load(chunkFile.toPath());
+                if (savedChunk == null) {
+                    FileManager.delete(chunkFile);
+                    return Boolean.TRUE;
+                }
+                Chunk worldChunk = new Chunk(savedChunk.X, savedChunk.Y, savedChunk.Z, savedChunk.LOD);
 
-        byte[] savedData = savedChunk.getMaterials().getBytes();
-        byte[] worldData = worldChunk.getMaterials().getBytes();
+                WorldGeneration.generate(worldChunk);
+                Game.getWorld().storeChunk(worldChunk);
 
-        if (!Arrays.equals(savedData, worldData)) return false;
+                byte[] savedData = savedChunk.getMaterials().getBytes();
+                byte[] worldData = worldChunk.getMaterials().getBytes();
 
-        Game.getWorld().setNull(worldChunk.INDEX, worldChunk.LOD);
-        return delete(chunkFile);
-    }
+                if (!Arrays.equals(savedData, worldData)) return Boolean.FALSE;
 
-    @MainThread
-    private static boolean delete(File chunkFile) {
-        FileManager.delete(chunkFile);
-        return true;
+                Game.getWorld().setNull(worldChunk.INDEX, worldChunk.LOD);
+                FileManager.delete(chunkFile);
+                return Boolean.TRUE;
+            } catch (Exception exception) {
+                Debug.err(exception);
+                return Boolean.FALSE;
+            }
+        }
     }
 }

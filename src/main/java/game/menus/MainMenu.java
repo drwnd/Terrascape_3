@@ -75,8 +75,7 @@ public final class MainMenu extends UiBackgroundElement {
 
     @MainThread
     public void moveWorldButtons(float movement) {
-        Vector2f offset = new Vector2f(0, movement);
-        for (Renderable renderable : worldButtons) renderable.move(offset);
+        for (Renderable renderable : worldButtons) renderable.move(0, movement);
     }
 
 

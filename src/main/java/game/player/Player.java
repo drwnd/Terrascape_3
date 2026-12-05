@@ -59,7 +59,7 @@ public final class Player extends Entity {
         particleCollector.unloadParticleEffects();
         particleCollector.uploadParticleEffects();
         particleCollector.clearToBufferParticleEffects();
-        meshCollector.uploadMeshes(100);
+        meshCollector.uploadMeshes(1000);
         meshCollector.deleteOldMeshes();
 
         synchronized (this) {
@@ -89,14 +89,18 @@ public final class Player extends Entity {
     }
 
     @MainThread
-    public void updateRenderDistance(int oldRenderDistance) {
-        meshCollector = new MeshCollector(meshCollector, oldRenderDistance);
+    public void updateRenderDistance() {
+        synchronized (meshCollector) {
+            meshCollector = new MeshCollector(meshCollector, true);
+        }
         renderer.reloadRenderingOptimizer();
     }
 
     @MainThread
     public void updateLodCount() {
-        meshCollector = new MeshCollector(meshCollector);
+        synchronized (meshCollector) {
+            meshCollector = new MeshCollector(meshCollector, false);
+        }
         renderer.reloadRenderingOptimizer();
     }
 

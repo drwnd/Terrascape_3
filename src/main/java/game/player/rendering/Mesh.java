@@ -2,6 +2,8 @@ package game.player.rendering;
 
 import core.utils.Vector3l;
 
+import game.utils.Utils;
+
 import static game.utils.Constants.*;
 
 public record Mesh(int[] opaqueVertices, int[] vertexCounts,
@@ -25,5 +27,9 @@ public record Mesh(int[] opaqueVertices, int[] vertexCounts,
     public int getTransparentByteSize() {
         if (transparentVertices == null) return 0;
         return transparentVertices.length << 2;
+    }
+
+    public int chunkIndex() {
+        return Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod);
     }
 }

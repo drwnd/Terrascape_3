@@ -84,7 +84,7 @@ public final class Server implements CrashCallback {
 
                 if (Utils.outsideChunkKeepDistance(lodPlayerX, lodPlayerY, lodPlayerZ, chunk.X, chunk.Y, chunk.Z, chunk.LOD)) {
                     Game.getWorld().setNull(chunk.INDEX, chunk.LOD);
-                    if (chunk.isModified()) saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID, chunk.LOD));
+                    if (chunk.isModified()) saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID));
                 }
             }
         }
@@ -98,7 +98,7 @@ public final class Server implements CrashCallback {
             for (Chunk chunk : Game.getWorld().getLod(lod)) {
                 if (chunk == null) continue;
                 Game.getWorld().setNull(chunk.INDEX, chunk.LOD);
-                if (chunk.isModified()) saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID, chunk.LOD));
+                if (chunk.isModified()) saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID));
             }
     }
 
@@ -268,10 +268,9 @@ public final class Server implements CrashCallback {
         }
 
         synchronized (generator) {
-            if ((!oldPlayerPosition.sharesChunkWith(newPlayerPosition) || generatorRestartScheduled) && ToggleSettings.CULLING_COMPUTATION.value()) {
-                generator.restart();
-                generatorRestartScheduled = false;
-            }
+            boolean restart = (!oldPlayerPosition.sharesChunkWith(newPlayerPosition) || generatorRestartScheduled) && ToggleSettings.CULLING_COMPUTATION.value();
+            generator.updateGameTick(restart);
+            generatorRestartScheduled = false;
         }
 
         removeOldChatMessages(IntSettings.MAX_CHAT_MESSAGE_COUNT.value());

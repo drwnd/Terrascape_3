@@ -68,7 +68,7 @@ public final class Game {
         server = new Server(server);
         player.getMeshCollector().uploadMeshes(Integer.MAX_VALUE);
         world = new World(world, true);
-        player.updateRenderDistance(oldRenderDistance);
+        player.updateRenderDistance();
 
         server.startTicks();
     }
@@ -77,10 +77,11 @@ public final class Game {
     public static void updateLodCount(int oldLodCount) {
         if (world == null || oldLodCount == IntSettings.LOD_COUNT.value()) return;
         server = new Server(server);
+        player.getMeshCollector().uploadMeshes(Integer.MAX_VALUE);
         world = new World(world, false);
         player.updateLodCount();
 
-        if (oldLodCount < IntSettings.LOD_COUNT.value()) ChunkSaver.generateHigherLODs();
+        if (oldLodCount < IntSettings.LOD_COUNT.value()) ChunkSaver.generateHigherLODs(oldLodCount, IntSettings.LOD_COUNT.value(), true);
         else World.deleteHigherLODs(IntSettings.LOD_COUNT.value());
 
         server.startTicks();

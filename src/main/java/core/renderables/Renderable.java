@@ -92,8 +92,8 @@ public class Renderable {
     }
 
     @MainThread
-    public void move(Vector2f offset) {
-        offsetToParent.add(offset);
+    public void move(float x, float y) {
+        offsetToParent.add(x, y);
     }
 
     @MainThread

@@ -18,6 +18,7 @@ public enum IntSettings implements IntSetting {
     SHADOW_CASCADES_COUNT(1, 10, 1, Renderer::reloadShadowMaps),
     MAX_PARTICLE_DISTANCE(0, 1000, 500),
     MAX_SOUND_DISTANCE(0, 1000, 500),
+    GENERATION_THREADS(1, 10, 3),
 
     DEBUG_VISUALIZATION_LOD(0, LOD_COUNT.max - 1, 0),
     BREAK_PLACE_SIZE(0, CHUNK_SIZE_BITS + 2, 4),

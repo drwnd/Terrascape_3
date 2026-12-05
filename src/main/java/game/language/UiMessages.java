@@ -11,7 +11,6 @@ public enum UiMessages implements Translatable {
     DELETE_WORLD,
     QUIT_WORLD,
     CONTINUE_PLAYING,
-    EVERYTHING_SECTION,
     CONTROLS_SECTION,
     RENDERING_SECTION,
     ASSET_PACKS_SECTION,
@@ -52,7 +51,8 @@ public enum UiMessages implements Translatable {
     BLOCK_SIZE_OPTION,
     ROTATION_PITCH,
     ROTATION_YAW,
-    ROTATION_ROLL;
+    ROTATION_ROLL,
+    MISCELLANEOUS_SECTION;
 
     @Override
     public String translationFileName() {

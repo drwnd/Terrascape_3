@@ -146,8 +146,7 @@ public final class StructureTab extends Renderable implements InventoryTab {
 
     @MainThread
     private void moveStructureButtons(float movement) {
-        Vector2f offset = new Vector2f(0.0F, movement);
-        for (StructureSelectionButton button : structureButtons) button.move(offset);
+        for (StructureSelectionButton button : structureButtons) button.move(0, movement);
     }
 
     @MainThread
