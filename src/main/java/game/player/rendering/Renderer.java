@@ -231,13 +231,15 @@ public final class Renderer extends Renderable {
         renderOpaqueParticles(cameraPosition, projectionViewMatrix);
         renderEntities(cameraPosition, projectionViewMatrix);
 
-        glDrawBuffers(GL_COLOR_ATTACHMENT0);
-        if (ToggleSettings.USE_AMBIENT_OCCLUSION.value() && IntSettings.AMBIENT_OCCLUSION_SAMPLES.value() > 0)
+        int currentFrameBuffer;
+        if (ToggleSettings.USE_AMBIENT_OCCLUSION.value() && IntSettings.AMBIENT_OCCLUSION_SAMPLES.value() > 0) {
             applyAmbientOcclusion(cameraPosition, projectionViewMatrix);
+            currentFrameBuffer = aoFramebuffer;
+        } else currentFrameBuffer = framebuffer;
 
         startTransparentRendering();
         renderTransparentGeometry(cameraPosition, projectionViewMatrix);
-        finishTransparentRendering();
+        finishTransparentRendering(currentFrameBuffer);
 
         glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
         renderGlass(cameraPosition, projectionViewMatrix);
@@ -247,7 +249,7 @@ public final class Renderer extends Renderable {
 
         glDisable(GL_STENCIL_TEST);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glBlitNamedFramebuffer(framebuffer, 0,
+        glBlitNamedFramebuffer(currentFrameBuffer, 0,
                 0, 0, Window.getWidth(), Window.getHeight(),
                 0, 0, Window.getWidth(), Window.getHeight(),
                 GL_COLOR_BUFFER_BIT, GL_NEAREST);
@@ -575,6 +577,10 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void applyAmbientOcclusion(Position cameraPosition, Matrix4f projectionViewMatrix) {
+        glBindFramebuffer(GL_FRAMEBUFFER, aoFramebuffer);
+        glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
+        glClear(GL_COLOR_BUFFER_BIT);
+
         GuiShader shader = (GuiShader) AssetManager.get(Shaders.SSAO);
         shader.bind();
         shader.setUniform("screenSize", Window.getWidth(), Window.getHeight());
@@ -633,7 +639,7 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private void finishTransparentRendering() {
+    private void finishTransparentRendering(int framebuffer) {
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_STENCIL_TEST);
         glEnable(GL_BLEND);
@@ -1013,6 +1019,7 @@ public final class Renderer extends Renderable {
     @MainThread
     private void createTextures(int width, int height) {
         colorTexture = CoreObjectLoader.createTexture2D(GL_RGBA8, width, height, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+        aoColorTexture = CoreObjectLoader.createTexture2D(GL_RGBA8, width, height, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
         intPosTexture = CoreObjectLoader.createTexture2D(GL_RGBA16I, width, height, GL_RGBA_INTEGER, GL_SHORT, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
@@ -1039,6 +1046,13 @@ public final class Renderer extends Renderable {
         glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1});
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             throw new IllegalStateException("Frame buffer not complete. status " + Integer.toHexString(glCheckFramebufferStatus(GL_FRAMEBUFFER)));
+
+        aoFramebuffer = glCreateFramebuffers();
+        glBindFramebuffer(GL_FRAMEBUFFER, aoFramebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, aoColorTexture, 0);
+        glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            throw new IllegalStateException("AO Frame buffer not complete. status " + Integer.toHexString(glCheckFramebufferStatus(GL_FRAMEBUFFER)));
 
         transparencyFramebuffer = glCreateFramebuffers();
         glBindFramebuffer(GL_FRAMEBUFFER, transparencyFramebuffer);
@@ -1090,26 +1104,18 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void deleteTextures() {
-        glDeleteTextures(colorTexture);
-        glDeleteTextures(depthTexture);
-        glDeleteTextures(intPosTexture);
-        glDeleteTextures(shadowTexture);
-        glDeleteTextures(shadowColorTexture);
-        glDeleteTextures(accumulationTexture);
-        glDeleteTextures(revealTexture);
+        glDeleteTextures(new int[]{colorTexture, depthTexture, intPosTexture, shadowTexture, shadowColorTexture, accumulationTexture, revealTexture, aoColorTexture});
     }
 
     @MainThread
     private void deleteFrameBuffers() {
-        glDeleteFramebuffers(framebuffer);
         glDeleteFramebuffers(shadowFramebuffers);
-        glDeleteFramebuffers(transparencyFramebuffer);
+        glDeleteFramebuffers(new int[]{framebuffer, transparencyFramebuffer, aoFramebuffer});
     }
 
     @MainThread
     private void reloadShadowMaps() {
-        glDeleteTextures(shadowTexture);
-        glDeleteTextures(shadowColorTexture);
+        glDeleteTextures(new int[]{shadowTexture, shadowColorTexture});
         glDeleteFramebuffers(shadowFramebuffers);
         createShadowTextures();
         createShadowFrameBuffers();
@@ -1152,6 +1158,7 @@ public final class Renderer extends Renderable {
     private Matrix4f lastProjectionViewMatrix;
     private final StructureModel hologramModel = new StructureModel(StructureModel.BufferFormat.STRUCTURE);
 
+    private int aoFramebuffer, aoColorTexture;
     private int framebuffer, colorTexture, depthTexture, intPosTexture;
     private int shadowTexture, shadowColorTexture, currentShadowIndex = 0;
     private int[] shadowFramebuffers;
