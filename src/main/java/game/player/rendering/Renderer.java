@@ -639,12 +639,12 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private void finishTransparentRendering(int framebuffer) {
+    private void finishTransparentRendering(int drawFramebuffer) {
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_STENCIL_TEST);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
         glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
 
         GuiShader shader = (GuiShader) AssetManager.get(Shaders.TRANSPARENCY_APPLIER);
@@ -1050,6 +1050,7 @@ public final class Renderer extends Renderable {
         aoFramebuffer = glCreateFramebuffers();
         glBindFramebuffer(GL_FRAMEBUFFER, aoFramebuffer);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, aoColorTexture, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, depthTexture, 0);
         glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             throw new IllegalStateException("AO Frame buffer not complete. status " + Integer.toHexString(glCheckFramebufferStatus(GL_FRAMEBUFFER)));
