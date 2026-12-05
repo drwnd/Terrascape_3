@@ -8,6 +8,7 @@ import game.player.interaction.*;
 import game.server.Game;
 import game.server.generation.Structure;
 import game.utils.Position;
+import game.utils.ServerThread;
 
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -30,6 +31,7 @@ public final class SpawnEgg extends Item {
     }
 
     @Override
+    @ServerThread
     public void use(InteractionHandler interactionHandler, PlaceDestroyInfo info) {
         VoxelTarget voxelTarget = VoxelTarget.getPlayerTarget();
         EntityTarget entityTarget = EntityTarget.getPlayerTarget();

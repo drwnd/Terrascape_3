@@ -204,7 +204,7 @@ public final class Renderer extends Renderable {
             gameTickFraction = Math.clamp(server.getCurrentGameTickFraction(), 0, 1);
         }
         synchronized (Game.getWorld().entities) {
-            for (Entity entity : Game.getWorld().entities) entity.updateFrame(frameTime, gameTickFraction);
+            for (Entity entity : Game.getWorld().entities) entity.updateFrame(frameTime, currentGameTick, gameTickFraction);
         }
         Camera camera = player.getCamera();
         Position cameraPosition = player.getCamera().getPosition();

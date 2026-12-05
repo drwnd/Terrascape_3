@@ -32,9 +32,9 @@ public final class ParticleCollector {
     public static final int SHADER_PARTICLE_INT_SIZE = 3;
 
     @MainThread
-    public void uploadParticleEffects() {
+    public void uploadParticleEffects(long currentGameTick) {
         synchronized (toBufferParticleEffects) {
-            for (ToBufferParticleEffect particleEffect : toBufferParticleEffects) particleEffects.add(loadParticleEffect(particleEffect));
+            for (ToBufferParticleEffect particleEffect : toBufferParticleEffects) particleEffects.add(loadParticleEffect(particleEffect, currentGameTick));
         }
     }
 
@@ -45,11 +45,10 @@ public final class ParticleCollector {
     }
 
     @MainThread
-    public void unloadParticleEffects() {
-        long currentTick = Game.getServer().getCurrentGameTick();
+    public void unloadParticleEffects(long currentGameTick) {
         for (Iterator<ParticleEffect> iterator = particleEffects.iterator(); iterator.hasNext(); ) {
             ParticleEffect particleEffect = iterator.next();
-            if (currentTick - particleEffect.spawnTick() >= particleEffect.lifeTimeTicks()) {
+            if (currentGameTick - particleEffect.spawnTick() >= particleEffect.lifeTimeTicks()) {
                 iterator.remove();
                 glDeleteBuffers(particleEffect.buffer());
             }
@@ -138,9 +137,8 @@ public final class ParticleCollector {
 
     public void addParticles(long startX, long startY, long startZ, IntArrayList particles, ParticleType type) {
         if (particles.isEmpty()) return;
-        long currentTick = Game.getServer().getCurrentGameTick();
         int[] particlesData = packParticlesIntoBuffer(particles);
-        ToBufferParticleEffect effect = new ToBufferParticleEffect(particlesData, currentTick, type, startX, startY, startZ);
+        ToBufferParticleEffect effect = new ToBufferParticleEffect(particlesData, type, startX, startY, startZ);
         addToBufferParticleEffect(effect);
     }
 
@@ -210,11 +208,11 @@ public final class ParticleCollector {
         return particlesData;
     }
 
-    private static ParticleEffect loadParticleEffect(ToBufferParticleEffect particleEffect) {
+    private static ParticleEffect loadParticleEffect(ToBufferParticleEffect particleEffect, long currentGameTick) {
         int particlesBuffer = glCreateBuffers();
         glNamedBufferData(particlesBuffer, particleEffect.particlesData(), GL_STATIC_COPY);
 
-        return new ParticleEffect(particlesBuffer, particleEffect.spawnTick(),
+        return new ParticleEffect(particlesBuffer, currentGameTick,
                 particleEffect.type().getLifeTimeTicks(), particleEffect.particlesData().length / SHADER_PARTICLE_INT_SIZE,
                 particleEffect.type().isOpaque(), particleEffect.x(), particleEffect.y(), particleEffect.z());
     }
@@ -358,6 +356,6 @@ public final class ParticleCollector {
     private static final int SPLASH_PARTICLE_COUNT = 200;
     private static final float SPLASH_PARTICLE_GRAVITY = 80;
 
-    private record ToBufferParticleEffect(int[] particlesData, long spawnTick, ParticleType type, long x, long y, long z) {
+    private record ToBufferParticleEffect(int[] particlesData, ParticleType type, long x, long y, long z) {
     }
 }

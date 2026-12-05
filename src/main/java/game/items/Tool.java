@@ -75,17 +75,16 @@ public final class Tool extends Item {
 
     @Override
     @MainThread
-    public void applyAnimation(float gameTickFraction, long lastUsageTick, Entity entity) {
+    public void applyAnimation(long currentGameTick, float gameTickFraction, long lastUsageTick, Entity entity) {
         int animationLength = getAnimationLength();
-        long currentTick = Game.getServer().getCurrentGameTick();
-        if (currentTick > lastUsageTick + animationLength) return;
+        if (currentGameTick > lastUsageTick + animationLength) return;
 
-        float ticksPassed = Math.min(gameTickFraction + (currentTick - lastUsageTick), animationLength);
+        float ticksPassed = Math.min(gameTickFraction + (currentGameTick - lastUsageTick), animationLength);
         Matrix4f transform = entity.getRenderEntity().transforms()[entity.getArmTransformIndex()];
         this.lastUsageTick = lastUsageTick;
 
         boolean hasCustomAnimation = type.applyAnimation(ticksPassed, transform);
-        if (!hasCustomAnimation) super.applyAnimation(gameTickFraction, lastUsageTick, entity);
+        if (!hasCustomAnimation) super.applyAnimation(currentGameTick, gameTickFraction, lastUsageTick, entity);
     }
 
     @Override

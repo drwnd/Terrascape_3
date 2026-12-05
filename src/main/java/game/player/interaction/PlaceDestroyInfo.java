@@ -12,7 +12,7 @@ public final class PlaceDestroyInfo {
     public void setUsed(long currentGameTick) {
         forceAction = false;
         lastActionGameTick = currentGameTick;
-        Game.getPlayer().setLastInteractionTick();
+        Game.getPlayer().setLastInteractionTick(currentGameTick);
     }
 
     public void update(int action) {

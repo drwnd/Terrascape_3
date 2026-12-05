@@ -94,7 +94,7 @@ public abstract class Entity implements Saver.Savable {
     }
 
     @MainThread
-    public void updateFrame(float frameTime, float gameTickFraction) {
+    public void updateFrame(float frameTime, long currentGameTick, float gameTickFraction) {
         if (health <= 0) return;
         synchronized (this) {
             renderEntity.updateFrame(frameTime, gameTickFraction, rotation, this);

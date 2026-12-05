@@ -53,11 +53,11 @@ public final class Player extends Entity {
 
     @Override
     @MainThread
-    public void updateFrame(float frameTime, float gameTickFraction) {
+    public void updateFrame(float frameTime, long currentGameTick, float gameTickFraction) {
         getRenderEntity().updateFrame(frameTime, gameTickFraction, camera.getRotation(), this);
         Sound.setListenerData(camera.getPosition(), camera.getDirection(), movement.getVelocity());
-        particleCollector.unloadParticleEffects();
-        particleCollector.uploadParticleEffects();
+        particleCollector.unloadParticleEffects(currentGameTick);
+        particleCollector.uploadParticleEffects(currentGameTick);
         particleCollector.clearToBufferParticleEffects();
         meshCollector.uploadMeshes(1000);
         meshCollector.deleteOldMeshes();
@@ -68,7 +68,7 @@ public final class Player extends Entity {
             toRenderPosition.set(position).add(movementThisTick.x, movementThisTick.y, movementThisTick.z);
             camera.setPosition(camera.applyPerspectiveOffset(new Position(toRenderPosition).addComponent(Y_COMPONENT, movement.getState().getCameraElevation())));
         }
-        getHeldItem().applyAnimation(gameTickFraction, lastInteractionTick, this);
+        getHeldItem().applyAnimation(currentGameTick, gameTickFraction, lastInteractionTick, this);
     }
 
     @Override
@@ -169,8 +169,8 @@ public final class Player extends Entity {
         return new Vector3f(0, -10, 0);
     }
 
-    public void setLastInteractionTick() {
-        lastInteractionTick = Game.getServer().getCurrentGameTick();
+    public void setLastInteractionTick(long lastInteractionTick) {
+        this.lastInteractionTick = lastInteractionTick;
     }
 
     public MeshCollector getMeshCollector() {

@@ -44,12 +44,11 @@ public abstract class Item implements Saver.Savable, Translatable {
     }
 
     @MainThread
-    public void applyAnimation(float gameTickFraction, long lastUsageTick, Entity entity) {
+    public void applyAnimation(long currentGameTick, float gameTickFraction, long lastUsageTick, Entity entity) {
         int animationLength = getAnimationLength();
-        long currentTick = Game.getServer().getCurrentGameTick();
-        if (currentTick > lastUsageTick + animationLength) return;
+        if (currentGameTick > lastUsageTick + animationLength) return;
 
-        float ticksPassed = Math.min(gameTickFraction + (currentTick - lastUsageTick), animationLength);
+        float ticksPassed = Math.min(gameTickFraction + (currentGameTick - lastUsageTick), animationLength);
 
         entity.getRenderEntity().transforms()[entity.getArmTransformIndex()]
                 .rotate((float) Math.sin(ticksPassed * Math.PI / animationLength), 0, 0, 1)

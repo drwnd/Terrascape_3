@@ -3,11 +3,14 @@ package game.entities;
 import game.entities.movement.EntityMovementState;
 import game.server.Game;
 import game.utils.Position;
+import game.utils.ServerThread;
+
 import org.joml.Vector3f;
 
 public final class WanderingMovementState extends EntityMovementState {
 
     @Override
+    @ServerThread
     protected Vector3f computeNextGameTickAcceleration(Vector3f rotation, Position lastPosition) {
         long currentTick = Game.getServer().getCurrentGameTick();
 

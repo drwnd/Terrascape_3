@@ -157,6 +157,7 @@ public final class InteractionHandler {
             return placeable.allowPlace() && (OptionSettings.PLACE_MODE.value() != PlaceMode.BREAK_HELD_ONLY || !(placeable instanceof ShapePlaceable));
     }
 
+    @ServerThread
     private boolean canUse(PlaceDestroyInfo info, Item item) {
         long currentGameTick = Game.getServer().getCurrentGameTick();
         if (!info.forceAction && (!info.buttonIsHeld || currentGameTick < info.lastActionGameTick + item.getUseDestroyInterval())) return false;
