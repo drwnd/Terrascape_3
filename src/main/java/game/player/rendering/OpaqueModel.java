@@ -78,6 +78,10 @@ public record OpaqueModel(long totalX, long totalY, long totalZ, int LOD, int bu
         return sum;
     }
 
+    public int chunkIndex() {
+        return Utils.getChunkIndex(chunkX(), chunkY(), chunkZ(), LOD);
+    }
+
 
     private void addData(IntArrayList commands, boolean isVisible, int side) {
         commands.add(isVisible ? vertexCounts[side] : 0);

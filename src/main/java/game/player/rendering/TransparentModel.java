@@ -3,6 +3,8 @@ package game.player.rendering;
 import core.utils.IntArrayList;
 import core.utils.Vector3l;
 
+import game.utils.Utils;
+
 import static org.lwjgl.opengl.GL46.*;
 
 import static game.utils.Constants.*;
@@ -73,6 +75,10 @@ public record TransparentModel(long totalX, long totalY, long totalZ, int LOD, i
 
     public long chunkZ() {
         return totalZ >>> CHUNK_SIZE_BITS + LOD;
+    }
+
+    public int chunkIndex() {
+        return Utils.getChunkIndex(chunkX(), chunkY(), chunkZ(), LOD);
     }
 }
 

@@ -127,8 +127,13 @@ public final class MemoryAllocator {
 
     private boolean growAtLeast(int size) {
         int oldCapacity = capacity;
-        int newCapacity = Math.clamp((long) capacity << 1L, capacity + size, glGetInteger(GL_MAX_SHADER_STORAGE_BLOCK_SIZE));
-        if (newCapacity < oldCapacity + size) return false;
+        int maxCapacity = glGetInteger(GL_MAX_SHADER_STORAGE_BLOCK_SIZE);
+        long minCapacity = (long) capacity + (long) size;
+        if (maxCapacity < minCapacity) return false;
+
+        // Now minCapacity <= maxCapacity, therefore (int) minCapacity is safe
+        int newCapacity = Math.clamp((long) capacity << 1L, (int) minCapacity, maxCapacity);
+        if (newCapacity < minCapacity) return false;
 
         capacity = newCapacity;
         int newBuffer = glGenBuffers();

@@ -8,6 +8,7 @@ import core.settings.CoreFloatSettings;
 import core.settings.optionSettings.ColorOption;
 import core.sound.Sound;
 import core.utils.Vector3l;
+import core.utils.MainThread;
 
 import game.entities.Entity;
 import game.player.Player;
@@ -20,7 +21,6 @@ import game.server.saving.ChunkSaver;
 import game.settings.FloatSettings;
 import game.settings.IntSettings;
 import game.settings.ToggleSettings;
-import core.utils.MainThread;
 import game.utils.Position;
 import game.utils.ServerThread;
 import game.utils.Utils;

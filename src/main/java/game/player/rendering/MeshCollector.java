@@ -60,6 +60,7 @@ public final class MeshCollector {
         }
     }
 
+    @MainThread
     private void copyModelData(MeshCollector oldMeshCollector, int lod, int oldIndex, long cameraX, long cameraY, long cameraZ) {
         OpaqueModel opaqueModel = oldMeshCollector.opaqueModels[lod][oldIndex];
         TransparentModel transparentModel = oldMeshCollector.transparentModels[lod][oldIndex];
@@ -69,9 +70,9 @@ public final class MeshCollector {
         boolean opaqueSet = false, transparentSet = false;
 
         if (opaqueModel != null && Utils.outsideChunkKeepDistance(cameraX, cameraY, cameraZ, opaqueModel.chunkX(), opaqueModel.chunkY(), opaqueModel.chunkZ(), lod))
-            toDeleteOpaqueModels.add(opaqueModel);
+            allocator.memFree(opaqueModel.bufferOrStart());
         else if (opaqueModel != null) {
-            int index = Utils.getChunkIndex(opaqueModel.chunkX(), opaqueModel.chunkY(), opaqueModel.chunkZ(), lod);
+            int index = opaqueModel.chunkIndex();
             opaqueModels[lod][index] = opaqueModel;
             occluders[lod][index] = occluder;
             occludees[lod][index] = occludee;
@@ -81,16 +82,16 @@ public final class MeshCollector {
         }
 
         if (transparentModel != null && Utils.outsideChunkKeepDistance(cameraX, cameraY, cameraZ, transparentModel.chunkX(), transparentModel.chunkY(), transparentModel.chunkZ(), lod))
-            toDeleteTransparentModels.add(transparentModel);
+            allocator.memFree(transparentModel.bufferOrStart());
         else if (transparentModel != null) {
-            int index = Utils.getChunkIndex(transparentModel.chunkX(), transparentModel.chunkY(), transparentModel.chunkZ(), lod);
-            transparentModels[lod][index] = transparentModel;
+            transparentModels[lod][transparentModel.chunkIndex()] = transparentModel;
             transparentSet = true;
         }
 
         if (opaqueSet && transparentSet && oldMeshCollector.isMeshed(oldIndex, lod)) {
-            int index = Utils.getChunkIndex(opaqueModel.chunkX(), opaqueModel.chunkY(), opaqueModel.chunkZ(), lod);
+            int index = opaqueModel.chunkIndex();
             setMeshed(true, index, lod);
+            setPresent(true, index, lod);
         }
     }
 
@@ -116,8 +117,21 @@ public final class MeshCollector {
     @MainThread
     public void deleteOldMeshes() {
         synchronized (this) {
-            for (OpaqueModel model : toDeleteOpaqueModels) allocator.memFree(model.bufferOrStart());
-            for (TransparentModel model : toDeleteTransparentModels) allocator.memFree(model.bufferOrStart());
+            for (OpaqueModel model : toDeleteOpaqueModels) {
+                allocator.memFree(model.bufferOrStart());
+                int chunkIndex = model.chunkIndex();
+                if (getOpaqueModel(chunkIndex, model.LOD()) == model) {
+                    setOpaqueModel(null, chunkIndex, model.LOD());
+                    setPresent(false, chunkIndex, model.LOD());
+                }
+            }
+            for (TransparentModel model : toDeleteTransparentModels) {
+                allocator.memFree(model.bufferOrStart());
+                int chunkIndex = model.chunkIndex();
+                if (getTransparentModel(chunkIndex, model.LOD()) != model) continue;
+                setTransparentModel(null, chunkIndex, model.LOD());
+                setPresent(false, chunkIndex, model.LOD());
+            }
             toDeleteOpaqueModels.clear();
             toDeleteTransparentModels.clear();
         }
@@ -141,19 +155,11 @@ public final class MeshCollector {
     @ServerThread
     public void removeMesh(int chunkIndex, int lod) {
         OpaqueModel opaqueModel = getOpaqueModel(chunkIndex, lod);
-        if (opaqueModel != null) {
-            synchronized (this) {
-                toDeleteOpaqueModels.add(opaqueModel);
-            }
-            setOpaqueModel(null, chunkIndex, lod);
-        }
-
         TransparentModel transparentModel = getTransparentModel(chunkIndex, lod);
-        if (transparentModel != null) {
-            synchronized (this) {
-                toDeleteTransparentModels.add(transparentModel);
-            }
-            setTransparentModel(null, chunkIndex, lod);
+
+        synchronized (this) {
+            if (opaqueModel != null) toDeleteOpaqueModels.add(opaqueModel);
+            if (transparentModel != null) toDeleteTransparentModels.add(transparentModel);
         }
         setMeshed(false, chunkIndex, lod);
     }
@@ -205,6 +211,7 @@ public final class MeshCollector {
             Arrays.fill(transparentModels[lod], null);
 
             for (int index = 0; index < isMeshed[lod].length(); index++) isMeshed[lod].setPlain(index, 0L);
+            Arrays.fill(isPresent[lod], 0L);
         }
     }
 
@@ -219,6 +226,10 @@ public final class MeshCollector {
                 && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY, chunkZ + 1, lod), lod)) == null || model.isEmpty());
     }
 
+    @MainThread
+    public void copyPresentBits(long[] destination, int lod) {
+        System.arraycopy(isPresent[lod], 0, destination, 0, isPresent[lod].length);
+    }
 
     @MainThread
     private void deleteMesh(int chunkIndex, int lod) {
@@ -228,6 +239,7 @@ public final class MeshCollector {
         setOpaqueModel(null, chunkIndex, lod);
         setTransparentModel(null, chunkIndex, lod);
         setMeshed(false, chunkIndex, lod);
+        setPresent(false, chunkIndex, lod);
 
         if (opaqueModel != null) allocator.memFree(opaqueModel.bufferOrStart());
         if (transparentModel != null) allocator.memFree(transparentModel.bufferOrStart());
@@ -242,6 +254,12 @@ public final class MeshCollector {
     }
 
     @MainThread
+    private void setPresent(boolean present, int chunkIndex, int lod) {
+        if (present) isPresent[lod][chunkIndex >> 6] |= 1L << chunkIndex;
+        else isPresent[lod][chunkIndex >> 6] &= ~(1L << chunkIndex);
+    }
+
+    @MainThread
     private void upload(Mesh mesh) {
         int chunkIndex = Utils.getChunkIndex(mesh.chunkX(), mesh.chunkY(), mesh.chunkZ(), mesh.lod());
         deleteMesh(chunkIndex, mesh.lod());
@@ -251,10 +269,11 @@ public final class MeshCollector {
 
         TransparentModel transparentModel = loadTransparentModel(mesh);
         setTransparentModel(transparentModel, chunkIndex, mesh.lod());
-        setMeshed(true, chunkIndex, mesh.lod());
-
         occluders[mesh.lod()][chunkIndex] = mesh.occluder();
         occludees[mesh.lod()][chunkIndex] = mesh.occludee();
+
+        setMeshed(true, chunkIndex, mesh.lod());
+        setPresent(true, chunkIndex, mesh.lod());
     }
 
     @MainThread
@@ -292,5 +311,6 @@ public final class MeshCollector {
     private final TransparentModel[][] transparentModels = new TransparentModel[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
     private final AABB[][] occluders = new AABB[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
     private final AABB[][] occludees = new AABB[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
+    private final long[][] isPresent = new long[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD / Long.SIZE];
     private final AtomicLongArray[] isMeshed = getMeshedArray();
 }
