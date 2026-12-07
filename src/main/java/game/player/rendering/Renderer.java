@@ -245,9 +245,10 @@ public final class Renderer extends Renderable {
         renderGlass(cameraPosition, projectionViewMatrix);
         renderGlassParticles(cameraPosition, projectionViewMatrix);
         renderPlaceableHologram(cameraPosition, projectionViewMatrix);
-        glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1});
+        glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
 
         glDisable(GL_STENCIL_TEST);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glBlitNamedFramebuffer(currentFrameBuffer, 0,
                 0, 0, Window.getWidth(), Window.getHeight(),
@@ -592,9 +593,13 @@ public final class Renderer extends Renderable {
 
         glDisable(GL_BLEND);
         glDisable(GL_STENCIL_TEST);
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(false);
 
         shader.flipNextDrawVertically();
         shader.drawFullScreenQuad();
+
+        glDepthMask(true);
     }
 
     @MainThread
