@@ -6,8 +6,8 @@ import core.settings.CoreFloatSettings;
 import core.settings.CoreToggleSettings;
 import core.settings.Settings;
 import core.sound.Sound;
-
 import core.utils.MainThread;
+
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.lwjgl.glfw.GLFWErrorCallback;
@@ -39,6 +39,7 @@ public final class Window {
 
         GLFWErrorCallback.createPrint(System.err).set();
 
+        if (glfwPlatformSupported(GLFW_PLATFORM_X11)) glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
         if (!glfwInit()) throw new IllegalStateException("Unable to initialize GLFW");
 
         createWindow(title);
@@ -142,11 +143,15 @@ public final class Window {
     @MainThread
     public static void toggleFullScreen() {
         maximized = !maximized;
-        GLFWVidMode vidMode = glfwGetVideoMode(glfwGetPrimaryMonitor());
+        long monitor = glfwGetPrimaryMonitor();
+        GLFWVidMode vidMode = glfwGetVideoMode(monitor);
         if (vidMode == null) throw new RuntimeException("Could not get video mode");
 
-        if (maximized) glfwSetWindowMonitor(window, glfwGetPrimaryMonitor(), 0, 0, vidMode.width(), vidMode.height(), GLFW_DONT_CARE);
-        else glfwSetWindowMonitor(window, MemoryUtil.NULL, width / 4, height / 4, width / 2, height / 2, GLFW_DONT_CARE);
+        if (maximized) glfwSetWindowMonitor(window, monitor, 0, 0, vidMode.width(), vidMode.height(), GLFW_DONT_CARE);
+        else {
+            glfwRestoreWindow(window);
+            glfwSetWindowMonitor(window, MemoryUtil.NULL, width / 4, height / 4, width / 2, height / 2, GLFW_DONT_CARE);
+        }
     }
 
     @MainThread

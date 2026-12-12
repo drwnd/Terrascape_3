@@ -26,7 +26,7 @@ public final class StandardWindowInput extends Input {
     @MainThread
     public void mouseButtonCallback(long window, int button, int action, int mods) {
         if (action == GLFW_RELEASE) Renderable.releaseSelectedDraggable();
-        if (!(Window.getInput() instanceof TextFieldInput)) handleToggleKeybinds();
+        if (!(Window.getInput() instanceof TextFieldInput)) handleToggleKeybinds(button, action, true);
     }
 
     @Override
@@ -40,9 +40,9 @@ public final class StandardWindowInput extends Input {
     public void keyCallback(long window, int key, int scancode, int action, int mods) {
         if (Window.getInput() instanceof TextFieldInput) return;
 
-        if (Input.isKeyPressed(CoreKeySettings.RESIZE_WINDOW)) Window.toggleFullScreen();
-        if (Input.isKeyPressed(CoreKeySettings.RELOAD_ASSETS)) AssetManager.deleteAll();
-        handleToggleKeybinds();
+        if (Input.isKeyPress(CoreKeySettings.RESIZE_WINDOW, key, action, false)) Window.toggleFullScreen();
+        if (Input.isKeyPress(CoreKeySettings.RELOAD_ASSETS, key, action, false)) AssetManager.deleteAll();
+        handleToggleKeybinds(key, action, false);
     }
 
     @Override
@@ -52,19 +52,20 @@ public final class StandardWindowInput extends Input {
     }
 
     @MainThread
-    private static void handleToggleKeybinds() {
+    private static void handleToggleKeybinds(int key, int action, boolean keyIsMouseButton) {
+        if (action != GLFW_PRESS) return;
         boolean settingUpdated = false;
         for (Setting setting : Settings.getSettings()) {
-            if (setting instanceof ToggleSetting toggleSetting && Input.isKeyPressed(toggleSetting)) {
+            if (setting instanceof ToggleSetting toggleSetting && Input.isKeyPress(toggleSetting, key, action, keyIsMouseButton)) {
                 toggleSetting.setValue(!toggleSetting.value());
                 settingUpdated = true;
             }
             if (setting instanceof OptionSetting optionSetting) {
-                if (Input.isKeyPressed(optionSetting.nextKeySetting())) {
+                if (Input.isKeyPress(optionSetting.nextKeySetting(), key, action, keyIsMouseButton)) {
                     optionSetting.setValue(optionSetting.value().next());
                     settingUpdated = true;
                 }
-                if (Input.isKeyPressed(optionSetting.previousKeySetting())) {
+                if (Input.isKeyPress(optionSetting.previousKeySetting(), key, action, keyIsMouseButton)) {
                     optionSetting.setValue(optionSetting.value().previous());
                     settingUpdated = true;
                 }
