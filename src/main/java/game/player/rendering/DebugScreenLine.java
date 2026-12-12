@@ -50,7 +50,7 @@ public record DebugScreenLine(OptionSetting visibility, OptionSetting color, Str
         Vector2f position = new Vector2f(0.0F, 1.0F - textLine * lineSeparation);
         Color color = ((ColorOption) this.color.value()).getColor();
 
-        shader.drawText(position, string.get(), color, true, false);
+        shader.drawText(position, string.get(), color, false);
     }
 
     @MainThread

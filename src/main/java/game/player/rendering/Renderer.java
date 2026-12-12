@@ -870,14 +870,14 @@ public final class Renderer extends Renderable {
             float prefixSize = TextShader.getTextLength(prefix, false);
 
             position.set(0.0F, (lineCount + messageLines - 1) * lineSeparation + chatHeight - scroll);
-            shader.drawText(position, prefix, color, true, false);
+            shader.drawText(position, prefix, color, false);
 
             lineCount += messageLines;
             for (String line : chatMessage.lines()) {
                 lineCount--;
                 position.set(prefixSize, lineCount * lineSeparation + chatHeight - scroll);
                 if (position.y >= 1.0F) return;
-                shader.drawText(position, line, color, true, false);
+                shader.drawText(position, line, color, false);
             }
             lineCount += messageLines;
         }

@@ -116,6 +116,8 @@ public final class SettingsMenu extends SettingsRenderable {
 
         section.addSlider(CoreFloatSettings.GUI_SIZE);
         section.addSlider(CoreFloatSettings.TEXT_SIZE);
+        section.addSlider(CoreFloatSettings.TEXT_BACKGROUND_OPACITY);
+        section.addSlider(CoreFloatSettings.TEXT_BACKGROUND_BRIGHTNESS);
         section.addSlider(CoreFloatSettings.RIM_THICKNESS);
         section.addSlider(FloatSettings.CHAT_MESSAGE_DURATION);
         section.addSlider(IntSettings.MAX_CHAT_MESSAGE_COUNT);
