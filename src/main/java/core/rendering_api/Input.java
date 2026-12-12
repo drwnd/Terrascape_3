@@ -38,6 +38,11 @@ public abstract class Input {
         return isKeyPressed(setting.keybind());
     }
 
+    public static boolean isKeyPress(KeySetting setting, int key, int action, boolean keyIsMouseButton) {
+        if (action != GLFW_PRESS || (setting.keybind() & IS_MOUSE_BUTTON) == 0 == keyIsMouseButton) return false;
+        return (setting.keybind() & BUTTON_MASK) == key;
+    }
+
     @MainThread
     public static Vector2i getCursorPos() {
         double[] cursorX = new double[1];
