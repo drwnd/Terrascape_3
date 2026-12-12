@@ -39,7 +39,6 @@ mat3(1, 0, 0, 0, 0, 1, 0, -1, 0),
 mat3(0, 0, 1, 0, 1, 0, -1, 0, 0));
 
 float computeVisibilityFactor() {
-    //ivec4 intPos = texture(intPosTexture, fragTextureCoordinate);
     ivec2 pixelCoordinate = ivec2(gl_FragCoord.xy);
     ivec4 intPos = texelFetch(intPosTexture, pixelCoordinate, 0);
 
@@ -53,6 +52,7 @@ float computeVisibilityFactor() {
     mat3 sampleMatrix = SAMPLE_MATRICES[side];
     float occlusionFactor = 0.0;
 
+    int validSamples = 0;
     int count = clamp(samples, 0, SAMPLE_COUNT);
     for (int index = 0; index < count; index++) {
         vec3 samplePos = sampleMatrix * SAMPLES[index] + voxelPos;
@@ -68,23 +68,22 @@ float computeVisibilityFactor() {
         pixelCoord = clamp(pixelCoord, ivec2(0), screenSize - 1);
         ivec4 geometryIntPos = texelFetch(intPosTexture, pixelCoord, 0);
 
-        //ivec4 geometryIntPos = texture(intPosTexture, offset.xy);
-        vec3 relativePosition = vec3(geometryIntPos.xyz) - inChunkPosition + 0.5;
-
-        float relativePositionLength = length(relativePosition);
-        if (relativePositionLength <= 0.0001) continue;
         if (geometryIntPos.w == 7) geometryIntPos.w = 0;
         if (geometryIntPos.w < 0 || geometryIntPos.w >= 6) continue;
 
+        vec3 relativePosition = vec3(geometryIntPos.xyz) - inChunkPosition + 0.5;
         float geometryDepth = length(relativePosition);
-        float expectedDepth = length(samplePos - inChunkPosition);
+        if (geometryDepth <= 0.0001) continue;
 
+        float expectedDepth = length(samplePos - inChunkPosition);
         float angleScale = abs(dot(NORMALS[geometryIntPos.w], normalize(relativePosition)));
         float rangeCheck = float(abs(currentDepth - geometryDepth) < 7) / length(SAMPLES[index]);
         occlusionFactor += rangeCheck * float(geometryDepth < expectedDepth + angleScale);
+        validSamples++;
     }
 
-    float averageOcclusionFactor = occlusionFactor * distanceScale / count;
+    if (validSamples == 0) return 1.0;
+    float averageOcclusionFactor = occlusionFactor * distanceScale / validSamples;
     float visibilityFactor = 1.0 - averageOcclusionFactor;
     visibilityFactor = pow(visibilityFactor, 5.0);
 
