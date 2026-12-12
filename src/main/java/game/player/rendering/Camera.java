@@ -149,9 +149,9 @@ public final class Camera {
         long startZ = position.longZ - 2, endZ = position.longZ + 2;
         World world = Game.getWorld();
 
-        for (long x = startX; x <= endX; x++)
-            for (long y = startY; y <= endY; y++)
-                for (long z = startZ; z <= endZ; z++) {
+        for (long x = startX; x != endX + 1; x++)
+            for (long y = startY; y != endY + 1; y++)
+                for (long z = startZ; z != endZ + 1; z++) {
                     byte material = world.getMaterial(x, y, z);
                     if (Properties.doesNotHaveProperties(material, TRANSPARENT)) return true;
                 }
