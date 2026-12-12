@@ -48,8 +48,8 @@ public final class OptionToggle extends UiButton {
         this.value = value;
 
         String valueText = value instanceof StringGetter stringGetter ? stringGetter.get() : value.name();
-        if (settingName != null) textElement.setText(settingName.get() + ": " + valueText);
-        else textElement.setText(valueText);
+        if (settingName != null) textElement.setText(() -> settingName.get() + ": " + valueText);
+        else textElement.setText(value instanceof StringGetter stringGetter ? stringGetter : value::name);
 
         if (value instanceof ColorOption colorOption) textElement.setColor(colorOption.getColor());
         if (updateImmediately) setting.setValue(value);

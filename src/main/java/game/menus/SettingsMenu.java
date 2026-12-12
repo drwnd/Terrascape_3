@@ -32,6 +32,7 @@ public final class SettingsMenu extends SettingsRenderable {
         section.addToggle(CoreToggleSettings.RAW_MOUSE_INPUT);
 
         section.addSlider(FloatSettings.SENSITIVITY);
+        section.addOption(OptionSettings.MOUSE_INVERSION);
 
         section.addKeySelector(KeySettings.MOVE_FORWARD);
         section.addKeySelector(KeySettings.MOVE_BACK);
