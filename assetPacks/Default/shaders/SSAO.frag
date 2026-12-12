@@ -6,6 +6,7 @@ uniform isampler2D intPosTexture;
 uniform mat4 projectionViewMatrix;
 uniform vec3 inChunkPosition;
 uniform int samples;
+uniform ivec2 screenSize;
 
 in vec2 fragTextureCoordinate;
 
@@ -38,7 +39,9 @@ mat3(1, 0, 0, 0, 0, 1, 0, -1, 0),
 mat3(0, 0, 1, 0, 1, 0, -1, 0, 0));
 
 float computeVisibilityFactor() {
-    ivec4 intPos = texture(intPosTexture, fragTextureCoordinate);
+    ivec2 pixelCoordinate = ivec2(gl_FragCoord.xy);
+    ivec4 intPos = texelFetch(intPosTexture, pixelCoordinate, 0);
+
     int side = intPos.w;
     if (side < 0 || side >= 6) return 1;
     vec3 voxelPos = vec3(intPos.xyz) + 0.5;
@@ -49,29 +52,38 @@ float computeVisibilityFactor() {
     mat3 sampleMatrix = SAMPLE_MATRICES[side];
     float occlusionFactor = 0.0;
 
+    int validSamples = 0;
     int count = clamp(samples, 0, SAMPLE_COUNT);
     for (int index = 0; index < count; index++) {
         vec3 samplePos = sampleMatrix * SAMPLES[index] + voxelPos;
 
         vec4 offset = vec4(samplePos, 1.0);
         offset = projectionViewMatrix * offset;
+        if (offset.w < 0.0001) continue;
         offset.xy /= offset.w;
         offset.xy = offset.xy * 0.5 + 0.5;
+        if (offset.x < 0.0 || offset.x > 1.0 || offset.y < 0.0 || offset.y > 1.0) continue;
 
-        ivec4 geometryIntPos = texture(intPosTexture, offset.xy);
-        vec3 relativePosition = vec3(geometryIntPos.xyz) - inChunkPosition + 0.5;
+        ivec2 pixelCoord = ivec2(offset.xy * screenSize);
+        pixelCoord = clamp(pixelCoord, ivec2(0), screenSize - 1);
+        ivec4 geometryIntPos = texelFetch(intPosTexture, pixelCoord, 0);
+
         if (geometryIntPos.w == 7) geometryIntPos.w = 0;
         if (geometryIntPos.w < 0 || geometryIntPos.w >= 6) continue;
 
+        vec3 relativePosition = vec3(geometryIntPos.xyz) - inChunkPosition + 0.5;
         float geometryDepth = length(relativePosition);
-        float expectedDepth = length(samplePos - inChunkPosition);
+        if (geometryDepth <= 0.0001) continue;
 
+        float expectedDepth = length(samplePos - inChunkPosition);
         float angleScale = abs(dot(NORMALS[geometryIntPos.w], normalize(relativePosition)));
         float rangeCheck = float(abs(currentDepth - geometryDepth) < 7) / length(SAMPLES[index]);
         occlusionFactor += rangeCheck * float(geometryDepth < expectedDepth + angleScale);
+        validSamples++;
     }
 
-    float averageOcclusionFactor = occlusionFactor * distanceScale / count;
+    if (validSamples == 0) return 1.0;
+    float averageOcclusionFactor = occlusionFactor * distanceScale / validSamples;
     float visibilityFactor = 1.0 - averageOcclusionFactor;
     visibilityFactor = pow(visibilityFactor, 5.0);
 
