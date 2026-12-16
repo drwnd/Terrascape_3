@@ -22,7 +22,7 @@ public enum ToggleSettings implements ToggleSetting {
     NO_CLIP(false),
     CULLING_COMPUTATION(true),
     OPEN_DEBUG_MENU(false, GLFW_KEY_F3),
-    TOGGLE_X_RAY(false),
+    X_RAY(false),
     RENDER_OCCLUDERS(false),
     RENDER_OCCLUDEES(false),
     RENDER_DEPTH_MAP(false),

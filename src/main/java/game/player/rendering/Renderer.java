@@ -231,11 +231,13 @@ public final class Renderer extends Renderable {
         renderOpaqueParticles(cameraPosition, projectionViewMatrix);
         renderEntities(cameraPosition, projectionViewMatrix);
 
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         int currentFrameBuffer;
         if (ToggleSettings.USE_AMBIENT_OCCLUSION.value() && IntSettings.AMBIENT_OCCLUSION_SAMPLES.value() > 0) {
             applyAmbientOcclusion(cameraPosition, projectionViewMatrix);
             currentFrameBuffer = aoFramebuffer;
         } else currentFrameBuffer = framebuffer;
+        glPolygonMode(GL_FRONT_AND_BACK, ToggleSettings.X_RAY.value() ? GL_LINE : GL_FILL);
 
         startTransparentRendering();
         renderTransparentGeometry(cameraPosition, projectionViewMatrix);
@@ -250,11 +252,11 @@ public final class Renderer extends Renderable {
         glDisable(GL_STENCIL_TEST);
         glReadBuffer(GL_COLOR_ATTACHMENT0);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         glBlitNamedFramebuffer(currentFrameBuffer, 0,
                 0, 0, Window.getWidth(), Window.getHeight(),
                 0, 0, Window.getWidth(), Window.getHeight(),
                 GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
         if (ToggleSettings.RENDER_OCCLUDERS.value()) renderOccluders(cameraPosition, projectionViewMatrix);
         if (ToggleSettings.RENDER_OCCLUDEES.value()) renderOccludees(cameraPosition, projectionViewMatrix);
@@ -322,7 +324,7 @@ public final class Renderer extends Renderable {
         glDisable(GL_STENCIL_TEST);
         glDisable(GL_BLEND);
         glDisable(GL_DITHER);
-        glPolygonMode(GL_FRONT_AND_BACK, ToggleSettings.TOGGLE_X_RAY.value() ? GL_LINE : GL_FILL);
+        glPolygonMode(GL_FRONT_AND_BACK, ToggleSettings.X_RAY.value() ? GL_LINE : GL_FILL);
         if (vSync != CoreToggleSettings.V_SYNC.value()) {
             vSync = CoreToggleSettings.V_SYNC.value();
             glfwSwapInterval(vSync ? 1 : 0);
