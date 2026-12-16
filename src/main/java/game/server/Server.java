@@ -5,7 +5,9 @@ import core.rendering_api.CrashAction;
 import core.rendering_api.CrashCallback;
 import core.rendering_api.Debug;
 import core.settings.CoreFloatSettings;
+import core.settings.CoreOptionSettings;
 import core.settings.optionSettings.ColorOption;
+import core.settings.optionSettings.LogMessages;
 import core.sound.Sound;
 import core.utils.Vector3l;
 import core.utils.MainThread;
@@ -25,6 +27,7 @@ import game.utils.Position;
 import game.utils.ServerThread;
 import game.utils.Utils;
 
+import java.awt.*;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -57,8 +60,8 @@ public final class Server implements CrashCallback {
     @Override
     @MainThread
     public CrashAction notify(Exception exception) {
-        Game.cleanUp();
-        return CrashAction.PRINT_AND_CLOSE;
+        if (CoreOptionSettings.LOG_MESSAGES.value() != LogMessages.NONE) sendServerMessage(exception.toString(), ColorOption.RED);
+        return CrashAction.PRINT;
     }
 
     @MainThread
@@ -240,6 +243,7 @@ public final class Server implements CrashCallback {
             executeGameTick();
         } catch (Exception exception) {
             Debug.err(exception);
+            if (CoreOptionSettings.LOG_MESSAGES.value() != LogMessages.NONE) sendServerMessage(exception.toString(), ColorOption.RED);
         }
     }
 

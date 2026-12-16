@@ -159,6 +159,11 @@ public final class Player extends Entity {
         return hotbar.getSelectedItem();
     }
 
+    public byte getHeldMaterial() {
+        if (getHeldItem() instanceof ShapePlaceable shapePlaceable) return shapePlaceable.getMaterial();
+        return AIR;
+    }
+
     @Override
     public int getArmTransformIndex() {
         return PlayerAnimator.RIGHT_ARM;
