@@ -78,7 +78,7 @@ public record TransparentModel(long totalX, long totalY, long totalZ, int LOD, i
     }
 
     public int chunkIndex() {
-        return Utils.getChunkIndex(chunkX(), chunkY(), chunkZ(), LOD);
+        return Utils.getChunkIndex(chunkX(), chunkY(), chunkZ());
     }
 }
 

@@ -184,7 +184,8 @@ public final class MeshCollector {
 
     @MainThread
     public boolean isModelPresent(long lodModelX, long lodModelY, long lodModelZ, int lod) {
-        return getOpaqueModel(Utils.getChunkIndex(lodModelX, lodModelY, lodModelZ, lod), lod) != null;
+        int chunkIndex = Utils.getChunkIndex(lodModelX, lodModelY, lodModelZ);
+        return (isPresent[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
     }
 
     @MainThread
@@ -218,12 +219,12 @@ public final class MeshCollector {
     @MainThread
     public boolean isIsolated(long chunkX, long chunkY, long chunkZ, int lod) {
         OpaqueModel model;
-        return ((model = getOpaqueModel(Utils.getChunkIndex(chunkX - 1, chunkY, chunkZ, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX + 1, chunkY, chunkZ, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY - 1, chunkZ, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY + 1, chunkZ, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY, chunkZ - 1, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY, chunkZ + 1, lod), lod)) == null || model.isEmpty());
+        return ((model = getOpaqueModel(Utils.getChunkIndex(chunkX - 1, chunkY, chunkZ), lod)) == null || model.isEmpty())
+                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX + 1, chunkY, chunkZ), lod)) == null || model.isEmpty())
+                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY - 1, chunkZ), lod)) == null || model.isEmpty())
+                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY + 1, chunkZ), lod)) == null || model.isEmpty())
+                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY, chunkZ - 1), lod)) == null || model.isEmpty())
+                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY, chunkZ + 1), lod)) == null || model.isEmpty());
     }
 
     @MainThread
@@ -261,7 +262,7 @@ public final class MeshCollector {
 
     @MainThread
     private void upload(Mesh mesh) {
-        int chunkIndex = Utils.getChunkIndex(mesh.chunkX(), mesh.chunkY(), mesh.chunkZ(), mesh.lod());
+        int chunkIndex = Utils.getChunkIndex(mesh.chunkX(), mesh.chunkY(), mesh.chunkZ());
         deleteMesh(chunkIndex, mesh.lod());
 
         OpaqueModel opaqueModel = loadOpaqueModel(mesh);

@@ -120,7 +120,7 @@ public final class World {
     }
 
     public Chunk getChunk(long chunkX, long chunkY, long chunkZ, int lod) {
-        return chunks[lod][Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod)];
+        return chunks[lod][Utils.getChunkIndex(chunkX, chunkY, chunkZ)];
     }
 
     public Chunk getChunk(int chunkIndex, int lod) {

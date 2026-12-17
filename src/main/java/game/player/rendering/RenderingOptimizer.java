@@ -75,7 +75,7 @@ public final class RenderingOptimizer {
 
         int lodCount = Game.getWorld().LOD_COUNT;
         for (int lod = 0; lod < lodCount; lod++) computeLodVisibility(frustumIntersection, lod);
-        for (int lod = lodCount - 1; lod >= 0; lod--) removeLodVisibilityOverlap(lod);
+        for (int lod = lodCount - 1; lod > 0; lod--) removeLodVisibilityOverlap(lod);
 
         opaqueCommands.clear();
         transparentCommands.clear();
@@ -238,7 +238,7 @@ public final class RenderingOptimizer {
         int chunkSizeBits = CHUNK_SIZE_BITS + lod;
 
         if (length == 1) {
-            int chunkIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod);
+            int chunkIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ);
             if ((lodVisibilityBits[chunkIndex >> 6] & 1L << chunkIndex) != 0 && !intersection.testAab(
                     (chunkX << chunkSizeBits) - cameraX,
                     (chunkY << chunkSizeBits) - cameraY,
@@ -275,7 +275,7 @@ public final class RenderingOptimizer {
         int widthMask = Game.getWorld().RENDERED_WORLD_WIDTH_MASK;
         for (long x = chunkX; x < chunkX + length; x++)
             for (long z = chunkZ; z < chunkZ + length; z++) {
-                int chunkIndex = Utils.getChunkIndex(x, chunkY, z, lod);
+                int chunkIndex = Utils.getChunkIndex(x, chunkY, z);
                 lodVisibilityBits[chunkIndex >> 6] &= getMask(length, chunkIndex, widthMask);
             }
     }
@@ -296,7 +296,7 @@ public final class RenderingOptimizer {
                 long lodModelY = opaqueModel.chunkY();
                 long lodModelZ = opaqueModel.chunkZ();
 
-                if (lod == 0 || modelFarEnoughAway(lodModelX, lodModelY, lodModelZ, lod)) continue;
+                if (modelFarEnoughAway(lodModelX, lodModelY, lodModelZ, lod)) continue;
 
                 long nextLodX = lodModelX << 1;
                 long nextLodY = lodModelY << 1;
@@ -336,13 +336,13 @@ public final class RenderingOptimizer {
         long distanceY = Utils.getWrappedChunkCoordinate(chunkY, cameraChunkY >> lod, lod) - (cameraChunkY >> lod);
         long distanceZ = Utils.getWrappedChunkCoordinate(chunkZ, cameraChunkZ >> lod, lod) - (cameraChunkZ >> lod);
 
-        int index = Utils.getChunkIndex(chunkX + (distanceX > 0 ? -1 : 1), chunkY, chunkZ, lod);
+        int index = Utils.getChunkIndex(chunkX + (distanceX > 0 ? -1 : 1), chunkY, chunkZ);
         if ((visibilityBits[lod][index >> 6] & 1L << index) == 0) return true;
 
-        index = Utils.getChunkIndex(chunkX, chunkY, chunkZ + (distanceZ > 0 ? -1 : 1), lod);
+        index = Utils.getChunkIndex(chunkX, chunkY, chunkZ + (distanceZ > 0 ? -1 : 1));
         if ((visibilityBits[lod][index >> 6] & 1L << index) == 0) return true;
 
-        index = Utils.getChunkIndex(chunkX, chunkY + (distanceY > 0 ? -1 : 1), chunkZ, lod);
+        index = Utils.getChunkIndex(chunkX, chunkY + (distanceY > 0 ? -1 : 1), chunkZ);
         return (visibilityBits[lod][index >> 6] & 1L << index) == 0;
     }
 
@@ -350,13 +350,13 @@ public final class RenderingOptimizer {
     private void clearModelCubeVisibility(long lodModelX, long lodModelY, long lodModelZ, int lod) {
         long[] lodVisibilityBits = visibilityBits[lod];
         int chunkIndex;
-        chunkIndex = Utils.getChunkIndex(lodModelX, lodModelY, lodModelZ, lod);
+        chunkIndex = Utils.getChunkIndex(lodModelX + 0, lodModelY, lodModelZ + 0);
         lodVisibilityBits[chunkIndex >> 6] &= ~(3L << chunkIndex);
-        chunkIndex = Utils.getChunkIndex(lodModelX, lodModelY, lodModelZ + 1, lod);
+        chunkIndex = Utils.getChunkIndex(lodModelX + 0, lodModelY, lodModelZ + 1);
         lodVisibilityBits[chunkIndex >> 6] &= ~(3L << chunkIndex);
-        chunkIndex = Utils.getChunkIndex(lodModelX + 1, lodModelY, lodModelZ, lod);
+        chunkIndex = Utils.getChunkIndex(lodModelX + 1, lodModelY, lodModelZ + 0);
         lodVisibilityBits[chunkIndex >> 6] &= ~(3L << chunkIndex);
-        chunkIndex = Utils.getChunkIndex(lodModelX + 1, lodModelY, lodModelZ + 1, lod);
+        chunkIndex = Utils.getChunkIndex(lodModelX + 1, lodModelY, lodModelZ + 1);
         lodVisibilityBits[chunkIndex >> 6] &= ~(3L << chunkIndex);
     }
 

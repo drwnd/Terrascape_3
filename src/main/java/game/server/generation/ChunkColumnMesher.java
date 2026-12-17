@@ -49,7 +49,7 @@ record ChunkColumnMesher(long chunkX, long playerChunkY, long chunkZ, int lod,
 
     @WorkerThread
     private Mesh generateMesh(MeshGenerator generator, long chunkY, Chunk[] center, Chunk[] north, Chunk[] west, Chunk[] south, Chunk[] east) {
-        int chunkIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod);
+        int chunkIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ);
         int mask = Game.getWorld().RENDERED_WORLD_WIDTH_MASK;
 
         MeshCollector meshCollector = Game.getPlayer().getMeshCollector();

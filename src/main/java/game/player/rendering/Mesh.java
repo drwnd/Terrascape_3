@@ -30,6 +30,6 @@ public record Mesh(int[] opaqueVertices, int[] vertexCounts,
     }
 
     public int chunkIndex() {
-        return Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod);
+        return Utils.getChunkIndex(chunkX, chunkY, chunkZ);
     }
 }

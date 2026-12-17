@@ -22,7 +22,7 @@ public final class Chunk {
         X = ID.chunkX();
         Y = ID.chunkY();
         Z = ID.chunkZ();
-        INDEX = Utils.getChunkIndex(X, Y, Z, lod);
+        INDEX = Utils.getChunkIndex(X, Y, Z);
         LOD = lod;
     }
 

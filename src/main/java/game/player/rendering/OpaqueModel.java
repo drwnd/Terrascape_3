@@ -79,7 +79,7 @@ public record OpaqueModel(long totalX, long totalY, long totalZ, int LOD, int bu
     }
 
     public int chunkIndex() {
-        return Utils.getChunkIndex(chunkX(), chunkY(), chunkZ(), LOD);
+        return Utils.getChunkIndex(chunkX(), chunkY(), chunkZ());
     }
 
 

@@ -328,7 +328,7 @@ public final class ChunkGenerator {
         World world = Game.getWorld();
         MeshCollector meshCollector = Game.getPlayer().getMeshCollector();
         for (long chunkY = playerChunkY - IntSettings.RENDER_DISTANCE.value(); chunkY != playerChunkY + IntSettings.RENDER_DISTANCE.value() + 1; chunkY++) {
-            int chunkIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod);
+            int chunkIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ);
             Chunk chunk = world.getChunk(chunkIndex, lod);
             if (chunk == null || !meshCollector.isMeshed(chunkIndex, lod)) return true;
         }
