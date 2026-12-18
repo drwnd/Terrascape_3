@@ -25,7 +25,7 @@ public final class MiscellaneousTab extends Renderable implements InventoryTab {
         setDoAutoFocusScaling(false);
         setScaleWithGuiSize(false);
 
-        itemNameDisplay.setAddTransparentBackground(true);
+        itemNameDisplay.useSettingAsBackgroundOpacity();
         itemNameDisplay.setDoAutoFocusScaling(false);
         itemNameDisplay.setScaleWithGuiSize(false);
 

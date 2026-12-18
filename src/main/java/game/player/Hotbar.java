@@ -184,7 +184,7 @@ public final class Hotbar extends UiElement {
     @MainThread
     public void setSelectedSlot(int selectedSlot) {
         this.selectedSlot = clampSlot(selectedSlot);
-        if (content[selectedSlot] instanceof ShapePlaceable shapePlaceable) shapePlaceable.updateBitMap(false);
+        if (content[this.selectedSlot] instanceof ShapePlaceable shapePlaceable) shapePlaceable.updateBitMap(false);
         playSound(content[this.selectedSlot]);
     }
 

@@ -66,8 +66,8 @@ public final class InteractionHandler {
         if (!Input.isKeyPressed(KeySettings.USE)) useInfo.update(GLFW_RELEASE);
 
         Item item = Game.getPlayer().getHeldItem();
-        if (canUse(useInfo, item)) item.use(this, useInfo);
-        if (canUse(destroyInfo, item)) item.attack(this, destroyInfo);
+        if (canUse(useInfo, destroyInfo, item)) item.use(this, useInfo);
+        if (canUse(destroyInfo, useInfo, item)) item.attack(this, destroyInfo);
     }
 
     public VoxelTarget getStartTarget() {
@@ -158,9 +158,11 @@ public final class InteractionHandler {
     }
 
     @ServerThread
-    private boolean canUse(PlaceDestroyInfo info, Item item) {
+    private boolean canUse(PlaceDestroyInfo info, PlaceDestroyInfo other, Item item) {
         long currentGameTick = Game.getServer().getCurrentGameTick();
-        if (!info.forceAction && (!info.buttonIsHeld || currentGameTick < info.lastActionGameTick + item.getUseDestroyInterval())) return false;
+        int useDestroyInterval = item.getUseDestroyInterval();
+        if (currentGameTick < other.lastActionGameTick + useDestroyInterval) return false;
+        if (!info.forceAction && (!info.buttonIsHeld || currentGameTick < info.lastActionGameTick + useDestroyInterval)) return false;
         info.forceAction = false;
         return true;
     }

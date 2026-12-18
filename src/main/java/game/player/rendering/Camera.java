@@ -54,10 +54,11 @@ public final class Camera {
     }
 
     public void rotate(Vector2i cursorMovement) {
+        MouseInversion inversion = (MouseInversion) OptionSettings.MOUSE_INVERSION.value();
         float sensitivityFactor = FloatSettings.SENSITIVITY.value() * 0.6F + 0.2F;
         sensitivityFactor = 1.2F * sensitivityFactor * sensitivityFactor * sensitivityFactor;
-        float rotationYaw = cursorMovement.x * sensitivityFactor;
-        float rotationPitch = cursorMovement.y * sensitivityFactor;
+        float rotationYaw = cursorMovement.x * inversion.xFactor() * sensitivityFactor;
+        float rotationPitch = cursorMovement.y * inversion.yFactor() * sensitivityFactor;
 
         moveRotation(rotationYaw, -rotationPitch);
     }
@@ -148,9 +149,9 @@ public final class Camera {
         long startZ = position.longZ - 2, endZ = position.longZ + 2;
         World world = Game.getWorld();
 
-        for (long x = startX; x <= endX; x++)
-            for (long y = startY; y <= endY; y++)
-                for (long z = startZ; z <= endZ; z++) {
+        for (long x = startX; x != endX + 1; x++)
+            for (long y = startY; y != endY + 1; y++)
+                for (long z = startZ; z != endZ + 1; z++) {
                     byte material = world.getMaterial(x, y, z);
                     if (Properties.doesNotHaveProperties(material, TRANSPARENT)) return true;
                 }
@@ -177,6 +178,23 @@ public final class Camera {
         @Override
         public String translationFileName() {
             return "perspectives";
+        }
+    }
+
+    public enum MouseInversion implements Option, Translatable {
+        NONE, INVERT_X, INVERT_Y, INVERT_BOTH;
+
+        public float xFactor() {
+            return (ordinal() & 1) == 0 ? 1.0F : -1.0F;
+        }
+
+        public float yFactor() {
+            return (ordinal() & 2) == 0 ? 1.0F : -1.0F;
+        }
+
+        @Override
+        public String translationFileName() {
+            return "mouseInversion";
         }
     }
 }

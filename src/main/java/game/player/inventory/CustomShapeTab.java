@@ -36,7 +36,7 @@ public final class CustomShapeTab extends Renderable implements InventoryTab {
         setDoAutoFocusScaling(false);
         setScaleWithGuiSize(false);
 
-        itemNameDisplay.setAddTransparentBackground(true);
+        itemNameDisplay.useSettingAsBackgroundOpacity();
         itemNameDisplay.setDoAutoFocusScaling(false);
         itemNameDisplay.setScaleWithGuiSize(false);
 

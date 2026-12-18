@@ -55,7 +55,9 @@ public final class TextElement extends Renderable {
         position = new Vector2f(position.x, position.y - defaultTextSize.y * 0.5F * textSize / guiSize);
         TextShader textShader = (TextShader) AssetManager.get(CoreShaders.TEXT);
         textShader.bind();
-        textShader.drawText(position, text, textSize, maxAllowedLength, color, addTransparentBackground, scalesWithGuiSize());
+        float backgroundOpacity = Float.isNaN(this.backgroundOpacity) ? CoreFloatSettings.TEXT_BACKGROUND_OPACITY.value() : this.backgroundOpacity;
+        float backgroundBrightness = Float.isNaN(this.backgroundBrightness) ? CoreFloatSettings.TEXT_BACKGROUND_BRIGHTNESS.value() : this.backgroundBrightness;
+        textShader.drawText(position, text, textSize, maxAllowedLength, color, backgroundOpacity, backgroundBrightness, scalesWithGuiSize());
     }
 
     @MainThread
@@ -79,15 +81,27 @@ public final class TextElement extends Renderable {
         this.color = color;
     }
 
-    public void setAddTransparentBackground(boolean addTransparentBackground) {
-        this.addTransparentBackground = addTransparentBackground;
+    public void setBackgroundOpacity(float backgroundOpacity) {
+        this.backgroundOpacity = backgroundOpacity;
+    }
+
+    public void setBackgroundBrightness(float backgroundBrightness) {
+        this.backgroundBrightness = backgroundBrightness;
+    }
+
+    public void useSettingAsBackgroundOpacity() {
+        backgroundOpacity = Float.NaN;
+    }
+
+    public void useSettingAsBackgroundBrightness() {
+        backgroundBrightness = Float.NaN;
     }
 
     public void setTextSize(float textSize) {
         this.textSize = textSize;
     }
 
-    private boolean addTransparentBackground = false;
+    private float backgroundOpacity = 0.0F, backgroundBrightness = Float.NaN;
     private Color color = Color.WHITE;
     private StringGetter text;
     private float textSize = 1.0F;

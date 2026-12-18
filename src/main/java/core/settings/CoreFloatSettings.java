@@ -7,7 +7,9 @@ public enum CoreFloatSettings implements FloatSetting {
     TEXT_SIZE(0.5F, 3.0F, 1.0F, 0.01F),
     MASTER_AUDIO(0.0F, 10.0F, 0.5F, 0.01F),
     UI_AUDIO(0.0F, 5.0F, 1.0F, 0.01F),
-    RIM_THICKNESS(0.0F, 0.1F, 0.015625F);
+    RIM_THICKNESS(0.0F, 0.1F, 0.015625F),
+    TEXT_BACKGROUND_OPACITY(0.0F, 1.0F, 0.75F, 0.01F),
+    TEXT_BACKGROUND_BRIGHTNESS(0.0F, 1.0F, 0.2F, 0.01F);
 
     CoreFloatSettings(float min, float max, float defaultValue, float accuracy) {
         this.min = min;

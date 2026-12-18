@@ -16,7 +16,8 @@ public enum OptionSettings implements OptionSetting {
     OCCLUSION_CULLING(RenderingOptimizer.OcclusionCullingOptions.NORMAL),
     PERSPECTIVE(Camera.Perspective.FIRST_PERSON, GLFW_KEY_UNKNOWN, GLFW_KEY_C),
     SKIN(new Skin("Zombie.png")),
-    PLACE_MODE(PlaceMode.REPLACE);
+    PLACE_MODE(PlaceMode.REPLACE),
+    MOUSE_INVERSION(Camera.MouseInversion.NONE);
 
     OptionSettings(Option defaultValue) {
         this.defaultValue = defaultValue;

@@ -32,6 +32,7 @@ public final class SettingsMenu extends SettingsRenderable {
         section.addToggle(CoreToggleSettings.RAW_MOUSE_INPUT);
 
         section.addSlider(FloatSettings.SENSITIVITY);
+        section.addOption(OptionSettings.MOUSE_INVERSION);
 
         section.addKeySelector(KeySettings.MOVE_FORWARD);
         section.addKeySelector(KeySettings.MOVE_BACK);
@@ -116,6 +117,8 @@ public final class SettingsMenu extends SettingsRenderable {
 
         section.addSlider(CoreFloatSettings.GUI_SIZE);
         section.addSlider(CoreFloatSettings.TEXT_SIZE);
+        section.addSlider(CoreFloatSettings.TEXT_BACKGROUND_OPACITY);
+        section.addSlider(CoreFloatSettings.TEXT_BACKGROUND_BRIGHTNESS);
         section.addSlider(CoreFloatSettings.RIM_THICKNESS);
         section.addSlider(FloatSettings.CHAT_MESSAGE_DURATION);
         section.addSlider(IntSettings.MAX_CHAT_MESSAGE_COUNT);
@@ -163,7 +166,7 @@ public final class SettingsMenu extends SettingsRenderable {
         section.addToggle(ToggleSettings.OPEN_DEBUG_MENU);
         section.addToggle(ToggleSettings.NO_CLIP);
         section.addToggle(ToggleSettings.CULLING_COMPUTATION);
-        section.addToggle(ToggleSettings.TOGGLE_X_RAY);
+        section.addToggle(ToggleSettings.X_RAY);
         section.addToggle(CoreToggleSettings.V_SYNC);
         section.addToggle(CoreToggleSettings.ENABLE_OPENGL_DEBUG_CONTEXT);
         section.addToggle(ToggleSettings.RENDER_OCCLUDERS);
