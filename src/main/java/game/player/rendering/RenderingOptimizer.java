@@ -36,22 +36,46 @@ public final class RenderingOptimizer {
         this.meshCollector = meshCollector;
         int chunksPerLod = Game.getWorld().CHUNKS_PER_LOD, lodCount = Game.getWorld().LOD_COUNT;
 
-        shadowIndirectBuffer = glGenBuffers();
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, shadowIndirectBuffer);
-        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) chunksPerLod * INDIRECT_COMMAND_SIZE * 6, GL_DYNAMIC_DRAW);
-
+        // Opaque geometry buffers
         opaqueIndirectBuffer = glGenBuffers();
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, opaqueIndirectBuffer);
         glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) lodCount * chunksPerLod * INDIRECT_COMMAND_SIZE * 7, GL_DYNAMIC_DRAW);
 
+        compactOpaqueIndirectBuffer = glGenBuffers();
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, compactOpaqueIndirectBuffer);
+        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) lodCount * chunksPerLod * INDIRECT_COMMAND_SIZE * 7, GL_DYNAMIC_DRAW);
+
+        opaqueAtomicCounterBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, opaqueAtomicCounterBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * Integer.BYTES, GL_DYNAMIC_DRAW);
+
+        // Transparent geometry buffers
         transparentIndirectBuffer = glGenBuffers();
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, transparentIndirectBuffer);
         glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) lodCount * chunksPerLod * INDIRECT_COMMAND_SIZE, GL_DYNAMIC_DRAW);
 
+        compactTransparentIndirectBuffer = glGenBuffers();
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, compactTransparentIndirectBuffer);
+        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) lodCount * chunksPerLod * INDIRECT_COMMAND_SIZE, GL_DYNAMIC_DRAW);
+
+        transparentAtomicCounterBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, transparentAtomicCounterBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * Integer.BYTES, GL_DYNAMIC_DRAW);
+
+        // Glass geometry buffers
         glassIndirectBuffer = glGenBuffers();
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, glassIndirectBuffer);
         glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) lodCount * chunksPerLod * INDIRECT_COMMAND_SIZE, GL_DYNAMIC_DRAW);
 
+        compactGlassIndirectBuffer = glGenBuffers();
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, compactGlassIndirectBuffer);
+        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) lodCount * chunksPerLod * INDIRECT_COMMAND_SIZE, GL_DYNAMIC_DRAW);
+
+        glassAtomicCounterBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, glassAtomicCounterBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * Integer.BYTES, GL_DYNAMIC_DRAW);
+
+        // Other buffers
         occluderBuffer = glGenBuffers();
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, occluderBuffer);
         glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * chunksPerLod * AABB_INT_SIZE * Integer.BYTES, GL_DYNAMIC_DRAW);
@@ -60,14 +84,9 @@ public final class RenderingOptimizer {
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, occludeeBuffer);
         glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * chunksPerLod * AABB_INT_SIZE * Integer.BYTES, GL_DYNAMIC_DRAW);
 
-        compactIndirectBuffer = glGenBuffers();
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, compactIndirectBuffer);
-        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) lodCount * chunksPerLod * INDIRECT_COMMAND_SIZE * 7, GL_DYNAMIC_DRAW);
-
-        atomicCounterBuffer = glGenBuffers();
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, atomicCounterBuffer);
-        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * Integer.BYTES, GL_DYNAMIC_DRAW);
-
+        shadowIndirectBuffer = glGenBuffers();
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, shadowIndirectBuffer);
+        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) chunksPerLod * INDIRECT_COMMAND_SIZE * 6, GL_DYNAMIC_DRAW);
         resetCommandsAndAABBs();
     }
 
@@ -89,6 +108,13 @@ public final class RenderingOptimizer {
             renderOccludees(cameraPosition, projectionViewMatrix);
         }
         computeFrustumCulling(cameraPosition, frustumIntersection);
+        compactCommandBuffer(opaqueIndirectBuffer, compactOpaqueIndirectBuffer, opaqueAtomicCounterBuffer,
+                0, Game.getWorld().LOD_COUNT * LONGS_PER_LOD * 7, Game.getWorld().CHUNKS_PER_LOD * 7);
+        compactCommandBuffer(transparentIndirectBuffer, compactTransparentIndirectBuffer, transparentAtomicCounterBuffer,
+                0, Game.getWorld().LOD_COUNT * LONGS_PER_LOD, Game.getWorld().CHUNKS_PER_LOD);
+        compactCommandBuffer(glassIndirectBuffer, compactGlassIndirectBuffer, glassAtomicCounterBuffer,
+                0, Game.getWorld().LOD_COUNT * LONGS_PER_LOD, Game.getWorld().CHUNKS_PER_LOD);
+        glMemoryBarrier(GL_COMMAND_BARRIER_BIT);
     }
 
     @MainThread
@@ -120,25 +146,32 @@ public final class RenderingOptimizer {
 
     @MainThread
     public int getOpaqueIndirectBuffer() {
-        compactCommandBuffer(opaqueIndirectBuffer, 0, Game.getWorld().LOD_COUNT * LONGS_PER_LOD * 7, Game.getWorld().CHUNKS_PER_LOD * 7);
-        return compactIndirectBuffer;
+        return compactOpaqueIndirectBuffer;
+    }
+
+    @MainThread
+    public int getOpaqueCounterBuffer() {
+        return opaqueAtomicCounterBuffer;
     }
 
     @MainThread
     public int getTransparentIndirectBuffer() {
-        compactCommandBuffer(transparentIndirectBuffer, 0, Game.getWorld().LOD_COUNT * LONGS_PER_LOD, Game.getWorld().CHUNKS_PER_LOD);
-        return compactIndirectBuffer;
+        return compactTransparentIndirectBuffer;
+    }
+
+    @MainThread
+    public int getTransparentCounterBuffer() {
+        return transparentAtomicCounterBuffer;
     }
 
     @MainThread
     public int getGlassIndirectBuffer() {
-        compactCommandBuffer(glassIndirectBuffer, 0, Game.getWorld().LOD_COUNT * LONGS_PER_LOD, Game.getWorld().CHUNKS_PER_LOD);
-        return compactIndirectBuffer;
+        return compactGlassIndirectBuffer;
     }
 
     @MainThread
-    public int getCountBuffer() {
-        return atomicCounterBuffer;
+    public int getGlassCountBuffer() {
+        return glassAtomicCounterBuffer;
     }
 
     // Shadow mapping interface
@@ -234,8 +267,8 @@ public final class RenderingOptimizer {
     }
 
     @MainThread
-    private void compactCommandBuffer(int commandBuffer, int startIndex, int count, int commandsPerLOD) {
-        glNamedBufferSubData(atomicCounterBuffer, 0, new int[Game.getWorld().LOD_COUNT]);
+    private void compactCommandBuffer(int commandBuffer, int compactCommandBuffer, int counterBuffer, int startIndex, int count, int commandsPerLOD) {
+        glNamedBufferSubData(counterBuffer, 0, new int[Game.getWorld().LOD_COUNT]);
 
         Shader shader = AssetManager.get(Shaders.COMPACT_COMMAND_BUFFERS);
         shader.bind();
@@ -243,10 +276,9 @@ public final class RenderingOptimizer {
         shader.setUniform("commandsPerLOD", commandsPerLOD);
 
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, commandBuffer);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, compactIndirectBuffer);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, atomicCounterBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, compactCommandBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, counterBuffer);
         glDispatchCompute(count, 1, 1);
-        glMemoryBarrier(GL_COMMAND_BARRIER_BIT);
 
 //        int[] counters = new int[Game.getWorld().LOD_COUNT];
 //        glGetNamedBufferSubData(atomicCounterBuffer, 0, counters);
@@ -312,8 +344,12 @@ public final class RenderingOptimizer {
 
     private final MeshCollector meshCollector;
 
-    private final int compactIndirectBuffer, atomicCounterBuffer;
-    private final int opaqueIndirectBuffer, transparentIndirectBuffer, glassIndirectBuffer, shadowIndirectBuffer;
+//    private final int compactIndirectBuffer, atomicCounterBuffer;
+//    private final int opaqueIndirectBuffer, transparentIndirectBuffer, glassIndirectBuffer, shadowIndirectBuffer;
+    private final int opaqueIndirectBuffer, compactOpaqueIndirectBuffer, opaqueAtomicCounterBuffer;
+    private final int transparentIndirectBuffer, compactTransparentIndirectBuffer, transparentAtomicCounterBuffer;
+    private final int glassIndirectBuffer, compactGlassIndirectBuffer, glassAtomicCounterBuffer;
+    private final int shadowIndirectBuffer;
     private final int occluderBuffer, occludeeBuffer;
 
     private final int LONGS_PER_LOD = Game.getWorld().CHUNKS_PER_LOD / Long.SIZE;

@@ -456,15 +456,14 @@ public final class Renderer extends Renderable {
     @MainThread
     private void renderOpaqueGeometry(Position cameraPosition, Matrix4f projectionViewMatrix) {
         renderedOpaqueModels = 0;
-        int commandBuffer = renderingOptimizer.getOpaqueIndirectBuffer();
 
         Shader shader = AssetManager.get(Shaders.OPAQUE_GEOMETRY);
         setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, commandBuffer);
-        glBindBuffer(GL_PARAMETER_BUFFER, renderingOptimizer.getCountBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getOpaqueIndirectBuffer());
+        glBindBuffer(GL_PARAMETER_BUFFER, renderingOptimizer.getOpaqueCounterBuffer());
 
         int flags = getFlags(cameraPosition);
         int maxShadowLod = SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
@@ -626,15 +625,14 @@ public final class Renderer extends Renderable {
     @MainThread
     private void renderTransparentGeometry(Position cameraPosition, Matrix4f projectionViewMatrix) {
         renderedTransparentModels = 0;
-        int commandBuffer = renderingOptimizer.getTransparentIndirectBuffer();
 
         Shader shader = AssetManager.get(Shaders.TRANSPARENT);
         setUpTransparentRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, commandBuffer);
-        glBindBuffer(GL_PARAMETER_BUFFER, renderingOptimizer.getCountBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getTransparentIndirectBuffer());
+        glBindBuffer(GL_PARAMETER_BUFFER, renderingOptimizer.getTransparentCounterBuffer());
 
         int flags = getFlags(cameraPosition);
         int maxShadowLod = SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
@@ -674,13 +672,12 @@ public final class Renderer extends Renderable {
     @MainThread
     private void renderGlass(Position cameraPosition, Matrix4f projectionViewMatrix) {
         renderedGlassModels = 0;
-        int commandBuffer = renderingOptimizer.getGlassIndirectBuffer();
 
         Shader shader = AssetManager.get(Shaders.GLASS);
         setUpGlassRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, commandBuffer);
-        glBindBuffer(GL_PARAMETER_BUFFER, renderingOptimizer.getCountBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getGlassIndirectBuffer());
+        glBindBuffer(GL_PARAMETER_BUFFER, renderingOptimizer.getGlassCountBuffer());
 
         for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
             glStencilFunc(GL_GEQUAL, lodCount - lod, 0xFF);
