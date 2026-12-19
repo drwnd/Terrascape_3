@@ -54,7 +54,7 @@ public final class Constants {
     /**
      * Index for Vertices of Chunk shell at LOD borders. Use as a side index.
      */
-    public static final int SHELL = 6;
+    public static final int SIDES = 6;
 
     public static final int X_COMPONENT = 0;
     public static final int Y_COMPONENT = 1;

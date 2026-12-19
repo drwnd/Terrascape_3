@@ -13,7 +13,7 @@ import game.player.rendering.Skin;
 import static org.lwjgl.glfw.GLFW.*;
 
 public enum OptionSettings implements OptionSetting {
-    OCCLUSION_CULLING(RenderingOptimizer.OcclusionCullingOptions.NORMAL),
+    OCCLUSION_CULLING(RenderingOptimizer.OcclusionCullingOptions.DISABLED),
     PERSPECTIVE(Camera.Perspective.FIRST_PERSON, GLFW_KEY_UNKNOWN, GLFW_KEY_C),
     SKIN(new Skin("Zombie.png")),
     PLACE_MODE(PlaceMode.REPLACE),

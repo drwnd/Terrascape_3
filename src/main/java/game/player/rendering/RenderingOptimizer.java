@@ -95,8 +95,10 @@ public final class RenderingOptimizer {
         if (cameraPosition == null || projectionViewMatrix == null) return;
         FrustumIntersection frustumIntersection = new FrustumIntersection(Transformation.getFrustumCullingMatrix(player.getCamera(), cameraPosition));
 
-        setInstanceCountTo1(ALL_LODS);
+
         if (OptionSettings.OCCLUSION_CULLING.value() != OcclusionCullingOptions.DISABLED) {
+            setInstanceCount(0, ALL_LODS);
+
             glNamedBufferSubData(opaqueIndirectBuffer, 0, intoDirectBuffer(opaqueCommands));
             glNamedBufferSubData(transparentIndirectBuffer, 0, intoDirectBuffer(transparentCommands));
             glNamedBufferSubData(glassIndirectBuffer, 0, intoDirectBuffer(glassCommands));
@@ -106,8 +108,10 @@ public final class RenderingOptimizer {
             glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
             renderOccluders(cameraPosition, projectionViewMatrix);
             renderOccludees(cameraPosition, projectionViewMatrix);
-        }
+        } else setInstanceCount(1, ALL_LODS);
+
         computeFrustumCulling(cameraPosition, frustumIntersection);
+
         compactCommandBuffer(opaqueIndirectBuffer, compactOpaqueIndirectBuffer, opaqueAtomicCounterBuffer,
                 0, Game.getWorld().LOD_COUNT * LONGS_PER_LOD * 7, Game.getWorld().CHUNKS_PER_LOD * 7);
         compactCommandBuffer(transparentIndirectBuffer, compactTransparentIndirectBuffer, transparentAtomicCounterBuffer,
@@ -233,13 +237,14 @@ public final class RenderingOptimizer {
 
 
     @MainThread
-    private void setInstanceCountTo1(int lod) {
+    private void setInstanceCount(int value, int lod) {
         int startIndex = lod == ALL_LODS ? 0 : lod * LONGS_PER_LOD;
         int count = lod == ALL_LODS ? Game.getWorld().LOD_COUNT * LONGS_PER_LOD : LONGS_PER_LOD;
 
         Shader shader = AssetManager.get(Shaders.SET_INSTANCE_COUNT);
         shader.bind();
         shader.setUniform("startIndex", startIndex);
+        shader.setUniform("value", value);
 
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, opaqueIndirectBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, transparentIndirectBuffer);
@@ -279,10 +284,6 @@ public final class RenderingOptimizer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, compactCommandBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, counterBuffer);
         glDispatchCompute(count, 1, 1);
-
-//        int[] counters = new int[Game.getWorld().LOD_COUNT];
-//        glGetNamedBufferSubData(atomicCounterBuffer, 0, counters);
-//        System.out.println(Arrays.toString(counters));
     }
 
     @MainThread
@@ -344,7 +345,7 @@ public final class RenderingOptimizer {
 
     private final MeshCollector meshCollector;
 
-//    private final int compactIndirectBuffer, atomicCounterBuffer;
+    //    private final int compactIndirectBuffer, atomicCounterBuffer;
 //    private final int opaqueIndirectBuffer, transparentIndirectBuffer, glassIndirectBuffer, shadowIndirectBuffer;
     private final int opaqueIndirectBuffer, compactOpaqueIndirectBuffer, opaqueAtomicCounterBuffer;
     private final int transparentIndirectBuffer, compactTransparentIndirectBuffer, transparentAtomicCounterBuffer;

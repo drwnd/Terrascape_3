@@ -33,7 +33,7 @@ public record OpaqueModel(long totalX, long totalY, long totalZ, int LOD, int bu
         if (isVisibleLE(cameraChunkZ, modelChunkZ)) addData(commands, SOUTH);
         if (isVisibleLE(cameraChunkY, modelChunkY)) addData(commands, BOTTOM);
         if (isVisibleLE(cameraChunkX, modelChunkX)) addData(commands, EAST);
-        if (isLodBorderChunk) addData(commands, SHELL);
+        if (isLodBorderChunk) addData(commands, SIDES);
     }
 
     public boolean isEmpty() {
@@ -77,7 +77,7 @@ public record OpaqueModel(long totalX, long totalY, long totalZ, int LOD, int bu
                 vertexCounts[SOUTH], 0, indices[SOUTH], 0,
                 vertexCounts[BOTTOM], 0, indices[BOTTOM], 0,
                 vertexCounts[EAST], 0, indices[EAST], 0,
-                vertexCounts[SHELL], 0, indices[SHELL], 0
+                vertexCounts[SIDES], 0, indices[SIDES], 0
         };
     }
 
