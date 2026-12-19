@@ -11,6 +11,7 @@ import core.utils.MainThread;
 import game.assets.Shaders;
 import game.player.Player;
 import game.server.Game;
+import game.server.materials_data.MaterialsData;
 import game.settings.OptionSettings;
 import game.utils.Position;
 import game.utils.Transformation;
@@ -95,7 +96,6 @@ public final class RenderingOptimizer {
         if (cameraPosition == null || projectionViewMatrix == null) return;
         FrustumIntersection frustumIntersection = new FrustumIntersection(Transformation.getFrustumCullingMatrix(player.getCamera(), cameraPosition));
 
-
         if (OptionSettings.OCCLUSION_CULLING.value() != OcclusionCullingOptions.DISABLED) {
             setInstanceCount(0, ALL_LODS);
 
@@ -111,6 +111,7 @@ public final class RenderingOptimizer {
         } else setInstanceCount(1, ALL_LODS);
 
         computeFrustumCulling(cameraPosition, frustumIntersection);
+        removeVisibilityOverlap();
 
         compactCommandBuffer(opaqueIndirectBuffer, compactOpaqueIndirectBuffer, opaqueAtomicCounterBuffer,
                 0, Game.getWorld().LOD_COUNT * LONGS_PER_LOD * 7, Game.getWorld().CHUNKS_PER_LOD * 7);
@@ -122,21 +123,24 @@ public final class RenderingOptimizer {
     }
 
     @MainThread
-    public void setCommandsAndAABBs(OpaqueModel opaqueModel, TransparentModel transparentModel, AABB occluder, AABB occludee, int chunkIndex, int lod) {
-        glNamedBufferSubData(opaqueIndirectBuffer, offset(chunkIndex, lod, INDIRECT_COMMAND_SIZE * 7), opaqueModel.getCommands());
-        glNamedBufferSubData(transparentIndirectBuffer, offset(chunkIndex, lod, INDIRECT_COMMAND_SIZE), transparentModel.getTransparentCommand());
-        glNamedBufferSubData(glassIndirectBuffer, offset(chunkIndex, lod, INDIRECT_COMMAND_SIZE), transparentModel.getGlassCommand());
-        glNamedBufferSubData(occluderBuffer, offset(chunkIndex, lod, AABB_SIZE), occluder.getData((int) opaqueModel.totalX(), (int) opaqueModel.totalY(), (int) opaqueModel.totalZ(), lod));
-        glNamedBufferSubData(occludeeBuffer, offset(chunkIndex, lod, AABB_SIZE), occludee.getData((int) opaqueModel.totalX(), (int) opaqueModel.totalY(), (int) opaqueModel.totalZ(), lod));
+    public void setCommandsAndAABBs(OpaqueModel opaqueModel, TransparentModel transparentModel, AABB occluder, AABB occludee) {
+        int lod = opaqueModel.LOD();
+        long chunkX = opaqueModel.chunkX(), chunkY = opaqueModel.chunkY(), chunkZ = opaqueModel.chunkZ();
+
+        glNamedBufferSubData(opaqueIndirectBuffer, offset(lod, INDIRECT_COMMAND_SIZE * 7, chunkX, chunkY, chunkZ), opaqueModel.getCommands());
+        glNamedBufferSubData(transparentIndirectBuffer, offset(lod, INDIRECT_COMMAND_SIZE, chunkX, chunkY, chunkZ), transparentModel.getTransparentCommand());
+        glNamedBufferSubData(glassIndirectBuffer, offset(lod, INDIRECT_COMMAND_SIZE, chunkX, chunkY, chunkZ), transparentModel.getGlassCommand());
+        glNamedBufferSubData(occluderBuffer, offset(lod, AABB_SIZE, chunkX, chunkY, chunkZ), occluder.getData((int) opaqueModel.totalX(), (int) opaqueModel.totalY(), (int) opaqueModel.totalZ(), lod));
+        glNamedBufferSubData(occludeeBuffer, offset(lod, AABB_SIZE, chunkX, chunkY, chunkZ), occludee.getData((int) opaqueModel.totalX(), (int) opaqueModel.totalY(), (int) opaqueModel.totalZ(), lod));
     }
 
     @MainThread
-    public void resetCommandsAndAABBs(int chunkIndex, int lod) {
-        glNamedBufferSubData(opaqueIndirectBuffer, offset(chunkIndex, lod, INDIRECT_COMMAND_SIZE * 7), new int[INDIRECT_COMMAND_INT_SIZE * 7]);
-        glNamedBufferSubData(transparentIndirectBuffer, offset(chunkIndex, lod, INDIRECT_COMMAND_SIZE), new int[INDIRECT_COMMAND_INT_SIZE]);
-        glNamedBufferSubData(glassIndirectBuffer, offset(chunkIndex, lod, INDIRECT_COMMAND_SIZE), new int[INDIRECT_COMMAND_INT_SIZE]);
-        glNamedBufferSubData(occluderBuffer, offset(chunkIndex, lod, AABB_SIZE), new int[AABB_INT_SIZE]);
-        glNamedBufferSubData(occludeeBuffer, offset(chunkIndex, lod, AABB_SIZE), new int[AABB_INT_SIZE]);
+    public void resetCommandsAndAABBs(long chunkX, long chunkY, long chunkZ, int lod) {
+        glNamedBufferSubData(opaqueIndirectBuffer, offset(lod, INDIRECT_COMMAND_SIZE * 7, chunkX, chunkY, chunkZ), new int[INDIRECT_COMMAND_INT_SIZE * 7]);
+        glNamedBufferSubData(transparentIndirectBuffer, offset(lod, INDIRECT_COMMAND_SIZE, chunkX, chunkY, chunkZ), new int[INDIRECT_COMMAND_INT_SIZE]);
+        glNamedBufferSubData(glassIndirectBuffer, offset(lod, INDIRECT_COMMAND_SIZE, chunkX, chunkY, chunkZ), new int[INDIRECT_COMMAND_INT_SIZE]);
+        glNamedBufferSubData(occluderBuffer, offset(lod, AABB_SIZE, chunkX, chunkY, chunkZ), new int[AABB_INT_SIZE]);
+        glNamedBufferSubData(occludeeBuffer, offset(lod, AABB_SIZE, chunkX, chunkY, chunkZ), new int[AABB_INT_SIZE]);
     }
 
     @MainThread
@@ -259,8 +263,6 @@ public final class RenderingOptimizer {
         shader.bind();
         shader.setUniform("cameraChunkPosition", cameraPosition.getChunkCoordinate());
         shader.setUniform("iCameraPosition", cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
-        shader.setUniform("renderedWorldWidthBits", Game.getWorld().RENDERED_WORLD_WIDTH_BITS);
-        shader.setUniform("chunksPerLOD", Game.getWorld().CHUNKS_PER_LOD);
         frustumIntersection.setUniforms(shader);
 
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, opaqueIndirectBuffer);
@@ -269,6 +271,20 @@ public final class RenderingOptimizer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, occludeeBuffer);
 
         glDispatchCompute(Game.getWorld().LOD_COUNT * LONGS_PER_LOD, 1, 1);
+    }
+
+    @MainThread
+    private void removeVisibilityOverlap() {
+        Shader shader = AssetManager.get(Shaders.REMOVE_VISIBILITY_OVERLAP);
+        shader.bind();
+        shader.setUniform("chunksPerLOD", Game.getWorld().CHUNKS_PER_LOD);
+
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, opaqueIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, transparentIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, glassIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, occludeeBuffer);
+
+        glDispatchCompute((Game.getWorld().LOD_COUNT - 1) * LONGS_PER_LOD / 8, 1, 1);
     }
 
     @MainThread
@@ -336,7 +352,9 @@ public final class RenderingOptimizer {
         return directBuffer.clear().put(list.getData(), 0, list.size()).limit(list.size()).flip();
     }
 
-    private static long offset(int chunkIndex, int lod, int objectSize) {
+    private static long offset(int lod, int objectSize, long chunkX, long chunkY, long chunkZ) {
+        int mask = Game.getWorld().RENDERED_WORLD_WIDTH_MASK;
+        int chunkIndex = MaterialsData.getUncompressedIndex((int) chunkX & mask, (int) chunkY & mask, (int) chunkZ & mask);
         return objectSize * ((long) lod * Game.getWorld().CHUNKS_PER_LOD + chunkIndex);
     }
 

@@ -25,7 +25,8 @@ public enum Shaders implements ShaderIdentifier {
     TEXTURE_LAYER,
     CULLING,
     SET_INSTANCE_COUNT,
-    COMPACT_COMMAND_BUFFERS;
+    COMPACT_COMMAND_BUFFERS,
+    REMOVE_VISIBILITY_OVERLAP;
 
     @Override
     @MainThread

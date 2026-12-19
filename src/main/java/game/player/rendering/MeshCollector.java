@@ -46,7 +46,7 @@ public final class MeshCollector {
         synchronized (this) {
             for (OpaqueModel model : toDeleteOpaqueModels) {
                 allocator.memFree(model.bufferOrStart());
-                optimizer.resetCommandsAndAABBs(model.chunkIndex(), model.LOD());
+                optimizer.resetCommandsAndAABBs(model.chunkX(), model.chunkY(), model.chunkZ(), model.LOD());
                 int chunkIndex = model.chunkIndex();
                 if (getOpaqueModel(chunkIndex, model.LOD()) == model) {
                     setOpaqueModel(null, chunkIndex, model.LOD());
@@ -194,7 +194,7 @@ public final class MeshCollector {
         setMeshed(true, chunkIndex, mesh.lod());
         setPresent(true, chunkIndex, mesh.lod());
 
-        Game.getPlayer().getRenderer().getRenderingOptimizer().setCommandsAndAABBs(opaqueModel, transparentModel, mesh.occluder(), mesh.occludee(), chunkIndex, mesh.lod());
+        Game.getPlayer().getRenderer().getRenderingOptimizer().setCommandsAndAABBs(opaqueModel, transparentModel, mesh.occluder(), mesh.occludee());
     }
 
     @MainThread

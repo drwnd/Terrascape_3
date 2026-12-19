@@ -32,6 +32,7 @@ public final class ShaderLoader {
             case Shaders.CULLING -> new ComputeShader("Culling.comp", identifier);
             case Shaders.SET_INSTANCE_COUNT -> new ComputeShader("SetInstanceCount.comp", identifier);
             case Shaders.COMPACT_COMMAND_BUFFERS -> new ComputeShader("CompactCommandBuffers.comp", identifier);
+            case Shaders.REMOVE_VISIBILITY_OVERLAP -> new ComputeShader("RemoveVisibilityOverlap.comp", identifier);
 
             case ComputeShaders.ARC -> new ComputeShader("shapeShaders/Arc.comp", identifier);
             case ComputeShaders.CONE -> new ComputeShader("shapeShaders/Cone.comp", identifier);
