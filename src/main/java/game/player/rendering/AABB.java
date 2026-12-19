@@ -1,7 +1,5 @@
 package game.player.rendering;
 
-import core.utils.IntArrayList;
-
 import static game.utils.Constants.*;
 
 public final class AABB {
@@ -26,13 +24,13 @@ public final class AABB {
         return new AABB(0, 0, 0, CHUNK_SIZE, CHUNK_SIZE, CHUNK_SIZE);
     }
 
-
-    public void addData(IntArrayList aabbs, int totalX, int totalY, int totalZ, int lod) {
-        aabbs.add(totalX + (minX << lod));
-        aabbs.add(totalY + (minY << lod));
-        aabbs.add(totalZ + (minZ << lod));
-
-        aabbs.add(lod << 21 | Math.max(0, maxX - minX) << 14 | Math.max(0, maxY - minY) << 7 | Math.max(0, maxZ - minZ));
+    public int[] getData(int totalX, int totalY, int totalZ, int lod) {
+        return new int[]{
+                totalX + (minX << lod),
+                totalY + (minY << lod),
+                totalZ + (minZ << lod),
+                lod << 21 | Math.max(0, maxX - minX) << 14 | Math.max(0, maxY - minY) << 7 | Math.max(0, maxZ - minZ)
+        };
     }
 
     public boolean intersects(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {

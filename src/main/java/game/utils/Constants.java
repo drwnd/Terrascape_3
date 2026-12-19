@@ -29,27 +29,32 @@ public final class Constants {
     /**
      * Positive Z.
      */
-    public static final byte NORTH = 0;
+    public static final int NORTH = 0;
     /**
      * Positive Y.
      */
-    public static final byte TOP = 1;
+    public static final int TOP = 1;
     /**
      * Positive X.
      */
-    public static final byte WEST = 2;
+    public static final int WEST = 2;
     /**
      * Negative Z.
      */
-    public static final byte SOUTH = 3;
+    public static final int SOUTH = 3;
     /**
      * Negative Y.
      */
-    public static final byte BOTTOM = 4;
+    public static final int BOTTOM = 4;
     /**
      * Negative X.
      */
-    public static final byte EAST = 5;
+    public static final int EAST = 5;
+
+    /**
+     * Index for Vertices of Chunk shell at LOD borders. Use as a side index.
+     */
+    public static final int SHELL = 6;
 
     public static final int X_COMPONENT = 0;
     public static final int Y_COMPONENT = 1;

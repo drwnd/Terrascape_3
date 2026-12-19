@@ -21,21 +21,6 @@ public record OpaqueModel(long totalX, long totalY, long totalZ, int LOD, int bu
                 getIndices(vertexCounts, bufferOrStart, isBuffer));
     }
 
-    public void addDataWithOcclusionCulling(IntArrayList commands, long cameraChunkX, long cameraChunkY, long cameraChunkZ, boolean isLodBorderChunk) {
-        long modelChunkX = chunkX();
-        long modelChunkY = chunkY();
-        long modelChunkZ = chunkZ();
-        boolean notNull = !isEmpty();
-
-        addData(commands, notNull && isVisibleGE(cameraChunkZ, modelChunkZ), NORTH);
-        addData(commands, notNull && isVisibleGE(cameraChunkY, modelChunkY), TOP);
-        addData(commands, notNull && isVisibleGE(cameraChunkX, modelChunkX), WEST);
-        addData(commands, notNull && isVisibleLE(cameraChunkZ, modelChunkZ), SOUTH);
-        addData(commands, notNull && isVisibleLE(cameraChunkY, modelChunkY), BOTTOM);
-        addData(commands, notNull && isVisibleLE(cameraChunkX, modelChunkX), EAST);
-        addData(commands, notNull && isLodBorderChunk, 6);
-    }
-
     public void addDataWithoutOcclusionCulling(IntArrayList commands, long cameraChunkX, long cameraChunkY, long cameraChunkZ, boolean isLodBorderChunk) {
         if (isEmpty()) return;
         long modelChunkX = chunkX();
@@ -48,7 +33,7 @@ public record OpaqueModel(long totalX, long totalY, long totalZ, int LOD, int bu
         if (isVisibleLE(cameraChunkZ, modelChunkZ)) addData(commands, SOUTH);
         if (isVisibleLE(cameraChunkY, modelChunkY)) addData(commands, BOTTOM);
         if (isVisibleLE(cameraChunkX, modelChunkX)) addData(commands, EAST);
-        if (isLodBorderChunk) addData(commands, 6);
+        if (isLodBorderChunk) addData(commands, SHELL);
     }
 
     public boolean isEmpty() {
@@ -83,11 +68,17 @@ public record OpaqueModel(long totalX, long totalY, long totalZ, int LOD, int bu
     }
 
 
-    private void addData(IntArrayList commands, boolean isVisible, int side) {
-        commands.add(isVisible ? vertexCounts[side] : 0);
-        commands.add(0);
-        commands.add(isVisible ? indices[side] : 0);
-        commands.add(0);
+    public int[] getCommands() {
+        if (vertexCounts == null) return new int[RenderingOptimizer.INDIRECT_COMMAND_INT_SIZE * 7];
+        return new int[]{
+                vertexCounts[NORTH], 0, indices[NORTH], 0,
+                vertexCounts[TOP], 0, indices[TOP], 0,
+                vertexCounts[WEST], 0, indices[WEST], 0,
+                vertexCounts[SOUTH], 0, indices[SOUTH], 0,
+                vertexCounts[BOTTOM], 0, indices[BOTTOM], 0,
+                vertexCounts[EAST], 0, indices[EAST], 0,
+                vertexCounts[SHELL], 0, indices[SHELL], 0
+        };
     }
 
     private void addData(IntArrayList commands, int side) {

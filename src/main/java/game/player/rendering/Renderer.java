@@ -190,6 +190,10 @@ public final class Renderer extends Renderable {
         glDisable(GL_CULL_FACE);
     }
 
+    @MainThread
+    public RenderingOptimizer getRenderingOptimizer() {
+        return renderingOptimizer;
+    }
 
     @Override
     @MainThread
@@ -470,11 +474,12 @@ public final class Renderer extends Renderable {
             shader.setUniform("flags", flags & (lod > maxShadowLod ? ~DO_SHADOW_MAPPING_BIT : -1));
             shader.setUniform("shadowIndices", Math.max(0, lod - SHADOW_LOD), maxShadowCascade);
 
-            long start = renderingOptimizer.getOpaqueLodStart(lod);
-            int drawCount = renderingOptimizer.getOpaqueLodDrawCount(lod);
+            long start = (long) lod * Game.getWorld().CHUNKS_PER_LOD * RenderingOptimizer.INDIRECT_COMMAND_SIZE * 7;
+            int drawCount = Game.getWorld().CHUNKS_PER_LOD * 7;
             renderedOpaqueModels += drawCount / 6;
 
             glMultiDrawArraysIndirect(GL_TRIANGLES, start, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+//            glMultiDrawArraysIndirectCount()
         }
     }
 
@@ -637,8 +642,8 @@ public final class Renderer extends Renderable {
             shader.setUniform("flags", flags & (lod > maxShadowLod ? ~DO_SHADOW_MAPPING_BIT : -1));
             shader.setUniform("shadowIndices", Math.max(0, lod - 1), maxShadowCascade);
 
-            long start = renderingOptimizer.getTransparentLodStart(lod);
-            int drawCount = renderingOptimizer.getTransparentLodDrawCount(lod);
+            long start = (long) lod * Game.getWorld().CHUNKS_PER_LOD * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            int drawCount = Game.getWorld().CHUNKS_PER_LOD;
             renderedTransparentModels += drawCount;
 
             glMultiDrawArraysIndirect(GL_TRIANGLES, start, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
@@ -676,8 +681,8 @@ public final class Renderer extends Renderable {
             glStencilFunc(GL_GEQUAL, lodCount - lod, 0xFF);
             shader.setUniform("lodSize", 1 << lod);
 
-            long start = renderingOptimizer.getGlassLodStart(lod);
-            int drawCount = renderingOptimizer.getGlassLodDrawCount(lod);
+            long start = (long) lod * Game.getWorld().CHUNKS_PER_LOD * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            int drawCount = Game.getWorld().CHUNKS_PER_LOD;
             renderedGlassModels += drawCount;
 
             glMultiDrawArraysIndirect(GL_TRIANGLES, start, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);

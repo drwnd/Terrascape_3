@@ -6,7 +6,6 @@ import core.utils.Vector3l;
 import game.utils.Utils;
 
 import static org.lwjgl.opengl.GL46.*;
-
 import static game.utils.Constants.*;
 
 public record TransparentModel(long totalX, long totalY, long totalZ, int LOD, int bufferOrStart, boolean isBuffer, int transparentVertexCount,
@@ -18,21 +17,16 @@ public record TransparentModel(long totalX, long totalY, long totalZ, int LOD, i
                 (bufferOrStart >> 2) * MeshGenerator.VERTICES_PER_QUAD / MeshGenerator.INTS_PER_VERTEX);
     }
 
-    public void addDataWithOcclusionCulling(IntArrayList transparentCommands, IntArrayList glassCommands) {
-        transparentCommands.add(isTransparentEmpty() ? 0 : transparentVertexCount);
-        transparentCommands.add(0);
-        transparentCommands.add(isTransparentEmpty() ? 0 : index);
-        transparentCommands.add(0);
-
-        glassCommands.add(isGlassEmpty() ? 0 : glassVertexCount);
-        glassCommands.add(0);
-        glassCommands.add(isGlassEmpty() ? 0 : index + transparentVertexCount);
-        glassCommands.add(0);
+    public int[] getGlassCommand() {
+        return new int[]{
+                glassVertexCount, 0, index + transparentVertexCount, 0
+        };
     }
 
-    public void addDataWithoutOcclusionCulling(IntArrayList transparentCommands, IntArrayList glassCommands) {
-        if (!isTransparentEmpty()) addTransparentData(transparentCommands);
-        if (!isGlassEmpty()) addGlassData(glassCommands);
+    public int[] getTransparentCommand() {
+        return new int[]{
+                transparentVertexCount, 0, index, 0
+        };
     }
 
     public void addGlassData(IntArrayList glassCommands) {
@@ -40,13 +34,6 @@ public record TransparentModel(long totalX, long totalY, long totalZ, int LOD, i
         glassCommands.add(1);
         glassCommands.add(index + transparentVertexCount);
         glassCommands.add(0);
-    }
-
-    public void addTransparentData(IntArrayList transparentCommands) {
-        transparentCommands.add(transparentVertexCount);
-        transparentCommands.add(1);
-        transparentCommands.add(index);
-        transparentCommands.add(0);
     }
 
     public boolean isTransparentEmpty() {
