@@ -1,12 +1,17 @@
 #version 460 core
 
-layout (local_size_x = 1, local_size_y = 64, local_size_z = 1) in;
+layout (local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
 struct IndirectCommand {
     uint count;
     uint instanceCount;
     uint first;
     uint baseInstance;
+};
+
+struct AABB {
+    int x, y, z;
+    int packedSize;
 };
 
 const uint NORTH = 0;
@@ -26,36 +31,83 @@ layout (std430, binding = 1) restrict writeonly buffer waterIndirectBuffer {
 layout (std430, binding = 2) restrict writeonly buffer glassIndirectBuffer {
     IndirectCommand[] glassCommands;
 };
+layout (std430, binding = 3) restrict readonly buffer occludeesBuffer {
+    AABB[] occludees;
+};
+
 
 uniform ivec3 cameraChunkPosition;
-uniform ivec2 renderedWorldSizeBits;
+uniform ivec3 iCameraPosition;
+uniform int renderedWorldWidthBits;
+uniform int chunksPerLOD;
+
+uniform vec4 nx;
+uniform vec4 px;
+uniform vec4 ny;
+uniform vec4 py;
+uniform vec4 nz;
+uniform vec4 pz;
+
+//Copy-Pasted from org.joml.FrustumIntersection
+bool testAABB(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+/*
+     * This is an implementation of the "2.4 Basic intersection test" of the mentioned site.
+     * It does not distinguish between partially inside and fully inside, though, so the test with the 'p' vertex is omitted.
+     */
+    return nx.x * (nx.x < 0 ? minX : maxX) + nx.y * (nx.y < 0 ? minY : maxY) + nx.z * (nx.z < 0 ? minZ : maxZ) >= -nx.w &&
+    px.x * (px.x < 0 ? minX : maxX) + px.y * (px.y < 0 ? minY : maxY) + px.z * (px.z < 0 ? minZ : maxZ) >= -px.w &&
+    ny.x * (ny.x < 0 ? minX : maxX) + ny.y * (ny.y < 0 ? minY : maxY) + ny.z * (ny.z < 0 ? minZ : maxZ) >= -ny.w &&
+    py.x * (py.x < 0 ? minX : maxX) + py.y * (py.y < 0 ? minY : maxY) + py.z * (py.z < 0 ? minZ : maxZ) >= -py.w &&
+    nz.x * (nz.x < 0 ? minX : maxX) + nz.y * (nz.y < 0 ? minY : maxY) + nz.z * (nz.z < 0 ? minZ : maxZ) >= -nz.w &&
+    pz.x * (pz.x < 0 ? minX : maxX) + pz.y * (pz.y < 0 ? minY : maxY) + pz.z * (pz.z < 0 ? minZ : maxZ) >= -pz.w;
+}
+
+bool isInFrustum(uint index) {
+    AABB currentAABB = occludees[index];
+    int lod = currentAABB.packedSize >> 21;
+    int lengthX = currentAABB.packedSize >> 14 & 0x7F;
+    int lengthY = currentAABB.packedSize >> 7 & 0x7F;
+    int lengthZ = currentAABB.packedSize & 0x7F;
+
+    vec3 minPosition = vec3(ivec3(currentAABB.x, currentAABB.y, currentAABB.z) - iCameraPosition);
+    vec3 maxPosition = minPosition + vec3(lengthX << lod, lengthY << lod, lengthZ << lod);
+    return testAABB(minPosition.x, minPosition.y, minPosition.z, maxPosition.x, maxPosition.y, maxPosition.z);
+}
 
 void main() {
-    const uint lod = gl_GlobalInvocationID.x;
-    const int chunkIndex = int(gl_GlobalInvocationID.z * 64 + gl_LocalInvocationID.y);
+    uint commandIndex = gl_GlobalInvocationID.x;
+    uint lod = commandIndex / chunksPerLOD;
+    int chunkIndex = int(commandIndex) & chunksPerLOD - 1;
 
-    int chunkXZMaks = (1 << renderedWorldSizeBits.x) - 1;
-    int chunkYMask = (1 << renderedWorldSizeBits.y) - 1;
+    int renderedWorldWidth = 1 << renderedWorldWidthBits;
+    int chunkMask = renderedWorldWidth - 1;
 
-    int chunkX = (chunkIndex >> renderedWorldSizeBits.x + renderedWorldSizeBits.y) & chunkXZMaks;
-    int chunkY = chunkIndex & chunkYMask;
-    int chunkZ = (chunkIndex >> renderedWorldSizeBits.y) & chunkXZMaks;
+    int chunkX = (chunkIndex >> 2 * renderedWorldWidthBits) & chunkMask;
+    int chunkY = chunkIndex & chunkMask;
+    int chunkZ = (chunkIndex >> renderedWorldWidthBits) & chunkMask;
 
-    chunkX += (cameraChunkPosition.x >> lod) & ~chunkXZMaks;
-    chunkY += (cameraChunkPosition.y >> lod) & ~chunkYMask;
-    chunkZ += (cameraChunkPosition.z >> lod) & ~chunkXZMaks;
+    chunkX += (cameraChunkPosition.x >> lod) & ~chunkMask;
+    chunkY += (cameraChunkPosition.y >> lod) & ~chunkMask;
+    chunkZ += (cameraChunkPosition.z >> lod) & ~chunkMask;
 
-    uvec3 globalSize = gl_NumWorkGroups * gl_WorkGroupSize;
-    uint globalIndex = gl_GlobalInvocationID.y * globalSize.x + gl_GlobalInvocationID.x;
+    if (chunkX - renderedWorldWidth / 2 > cameraChunkPosition.x >> lod) chunkX -= renderedWorldWidth;
+    if (chunkY - renderedWorldWidth / 2 > cameraChunkPosition.y >> lod) chunkY -= renderedWorldWidth;
+    if (chunkZ - renderedWorldWidth / 2 > cameraChunkPosition.z >> lod) chunkZ -= renderedWorldWidth;
 
-    if ((cameraChunkPosition.z >> lod) < chunkZ) opaqueCommands[globalIndex * 7 + NORTH].instanceCount = 0;
-    if ((cameraChunkPosition.y >> lod) < chunkY) opaqueCommands[globalIndex * 7 + TOP].instanceCount = 0;
-    if ((cameraChunkPosition.x >> lod) < chunkX) opaqueCommands[globalIndex * 7 + WEST].instanceCount = 0;
-    if ((cameraChunkPosition.z >> lod) > chunkZ) opaqueCommands[globalIndex * 7 + SOUTH].instanceCount = 0;
-    if ((cameraChunkPosition.y >> lod) > chunkY) opaqueCommands[globalIndex * 7 + BOTTOM].instanceCount = 0;
-    if ((cameraChunkPosition.x >> lod) > chunkX) opaqueCommands[globalIndex * 7 + EAST].instanceCount = 0;
-    opaqueCommands[globalIndex * 7 + SHELL].instanceCount = 0;
+    if (chunkX + renderedWorldWidth / 2 < cameraChunkPosition.x >> lod) chunkX += renderedWorldWidth;
+    if (chunkY + renderedWorldWidth / 2 < cameraChunkPosition.y >> lod) chunkY += renderedWorldWidth;
+    if (chunkZ + renderedWorldWidth / 2 < cameraChunkPosition.z >> lod) chunkZ += renderedWorldWidth;
 
-    transparentCommands[globalIndex].instanceCount = 0;
-    glassCommands[globalIndex].instanceCount = 0;
+    bool isInFrustum = isInFrustum(commandIndex);
+
+    if (!isInFrustum || (cameraChunkPosition.z >> lod) < chunkZ) opaqueCommands[commandIndex * 7 + NORTH].instanceCount = 0;
+    if (!isInFrustum || (cameraChunkPosition.y >> lod) < chunkY) opaqueCommands[commandIndex * 7 + TOP].instanceCount = 0;
+    if (!isInFrustum || (cameraChunkPosition.x >> lod) < chunkX) opaqueCommands[commandIndex * 7 + WEST].instanceCount = 0;
+    if (!isInFrustum || (cameraChunkPosition.z >> lod) > chunkZ) opaqueCommands[commandIndex * 7 + SOUTH].instanceCount = 0;
+    if (!isInFrustum || (cameraChunkPosition.y >> lod) > chunkY) opaqueCommands[commandIndex * 7 + BOTTOM].instanceCount = 0;
+    if (!isInFrustum || (cameraChunkPosition.x >> lod) > chunkX) opaqueCommands[commandIndex * 7 + EAST].instanceCount = 0;
+    opaqueCommands[commandIndex * 7 + SHELL].instanceCount = 0;
+
+    if (!isInFrustum) transparentCommands[commandIndex].instanceCount = 0;
+    if (!isInFrustum) glassCommands[commandIndex].instanceCount = 0;
 }
