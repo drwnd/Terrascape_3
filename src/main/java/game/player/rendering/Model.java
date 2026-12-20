@@ -85,7 +85,7 @@ public record Model(long totalX, long totalY, long totalZ, int lod, int bufferOr
     }
 
     public boolean isGlassEmpty() {
-        return isBuffer || vertexCounts[GLASS_INDEX] == 0;
+        return isEmpty() || vertexCounts[GLASS_INDEX] == 0;
     }
 
     public void delete() {
