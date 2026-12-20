@@ -60,9 +60,9 @@ public record Model(long totalX, long totalY, long totalZ, int lod, int bufferOr
     }
 
     public void addDataForShadowMapping(IntArrayList opaqueCommands, IntArrayList glassCommands, Vector3f sunDirection) {
-        addData(opaqueCommands, sunDirection.x < 0 ? NORTH : SOUTH);
+        addData(opaqueCommands, sunDirection.z < 0 ? NORTH : SOUTH);
         addData(opaqueCommands, sunDirection.y < 0 ? TOP : BOTTOM);
-        addData(opaqueCommands, sunDirection.z < 0 ? WEST : EAST);
+        addData(opaqueCommands, sunDirection.x < 0 ? WEST : EAST);
         addData(glassCommands, GLASS_INDEX);
     }
 

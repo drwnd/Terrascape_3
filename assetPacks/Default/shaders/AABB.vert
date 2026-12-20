@@ -38,7 +38,9 @@ ivec3 getFacePositions(int side, int currentVertexId, ivec3 minPosition, ivec3 m
 }
 
 void main() {
-    AABB currentAABB = aabbs[gl_InstanceID];
+    instanceID = gl_VertexID / 36;
+
+    AABB currentAABB = aabbs[instanceID];
     int side = gl_VertexID / 6 % 6;
     int currentVertexId = gl_VertexID % 6;
 
@@ -52,6 +54,4 @@ void main() {
 
     ivec3 totalPosition = getFacePositions(side, currentVertexId, minPosition, maxPosition) - iCameraPosition;
     gl_Position = projectionViewMatrix * vec4(totalPosition, 1.0);
-
-    instanceID = gl_InstanceID;
 }

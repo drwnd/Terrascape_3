@@ -456,7 +456,7 @@ public final class RenderingOptimizer {
         if (OptionSettings.OCCLUSION_CULLING.value() != OcclusionCullingOptions.AGGRESSIVE) glClear(GL_DEPTH_BUFFER_BIT);
 
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, occluderBuffer);
-        glDrawArraysInstanced(GL_TRIANGLES, 0, 36, occluderCount);
+        glDrawArrays(GL_TRIANGLES, 0, 36 * occluderCount);
     }
 
     @MainThread
@@ -477,7 +477,7 @@ public final class RenderingOptimizer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, transparentIndirectBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, glassIndirectBuffer);
 
-        glDrawArraysInstanced(GL_TRIANGLES, 0, 36, occludeeCount);
+        glDrawArrays(GL_TRIANGLES, 0, 36 * occludeeCount);
 
         glDepthMask(true);
         glColorMask(true, true, true, true);
