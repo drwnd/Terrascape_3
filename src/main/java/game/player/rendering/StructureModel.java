@@ -33,9 +33,9 @@ public final class StructureModel {
             switch (format) {
                 case STRUCTURE -> {
                     Mesh mesh = new MeshGenerator().generateMesh(structure);
-                    OpaqueModel opaqueModel = ObjectLoader.loadCombinedModel(mesh);
-                    buffer = opaqueModel.bufferOrStart();
-                    vertexCount = opaqueModel.vertexCountSum();
+                    Model model = ObjectLoader.loadModel(mesh);
+                    buffer = model.bufferOrStart();
+                    vertexCount = model.vertexCountSum();
                 }
                 case MODEL -> {
                     Vector3f center = new Vector3f(structure.centerX(), structure.centerY(), structure.centerZ());

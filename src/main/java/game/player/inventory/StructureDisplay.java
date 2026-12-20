@@ -19,6 +19,7 @@ import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 
+import static game.utils.Constants.*;
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL46.*;
 
@@ -39,8 +40,7 @@ public final class StructureDisplay extends UiButton {
         rotation = new Vector3f(35.26439F, (rotate180 ? 180.0F : 0.0F) - 45.0F, 0.0F);
 
         Mesh mesh = new MeshGenerator().generateMesh(structure);
-        opaqueModel = ObjectLoader.loadOpaqueModel(mesh);
-        transparentModel = ObjectLoader.loadTransparentModel(mesh);
+        model = ObjectLoader.loadModel(mesh);
     }
 
     public void changeZoom(float factor) {
@@ -89,17 +89,17 @@ public final class StructureDisplay extends UiButton {
         Renderer.setupOpaqueRendering(shader, matrix, 0, 0, 0, 1.0F);
         shader.setUniform("cameraPosition", 0.0F, 0.0F, 0.0F);
         shader.setUniform("flags", 0);
-        renderOpaqueModel(opaqueModel, shader);
+        renderOpaqueModel(model, shader);
 
         shader = AssetManager.get(Shaders.TRANSPARENT);
         Renderer.setUpTransparentRendering(shader, matrix, 0, 0, 0, 1.0F);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         shader.setUniform("flags", 8);
-        renderTransparentModel(transparentModel, shader);
+        renderTransparentModel(model, shader);
 
         shader = AssetManager.get(Shaders.GLASS);
         Renderer.setUpGlassRendering(shader, matrix, 0, 0, 0);
-        renderGlassModel(transparentModel, shader);
+        renderGlassModel(model, shader);
         glDepthMask(true);
 
         glViewport(0, 0, Window.getWidth(), Window.getHeight());
@@ -107,8 +107,7 @@ public final class StructureDisplay extends UiButton {
 
     @Override
     public void deleteSelf() {
-        if (opaqueModel != null) opaqueModel.delete();
-        if (transparentModel != null) transparentModel.delete();
+        if (model != null) model.delete();
     }
 
     @Override
@@ -122,31 +121,35 @@ public final class StructureDisplay extends UiButton {
     }
 
     @MainThread
-    private static void renderOpaqueModel(OpaqueModel model, Shader shader) {
-        if (model.isEmpty()) return;
+    private static void renderOpaqueModel(Model model, Shader shader) {
+        if (model.isOpaqueEmpty()) return;
 
         shader.setUniform("lodSize", 1);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, model.bufferOrStart());
-        glMultiDrawArrays(GL_TRIANGLES, model.indices(), model.vertexCounts());
+        int[] indices = new int[6], vertexCounts = new int[6];
+        System.arraycopy(model.indices(), 0, indices, 0, indices.length);
+        System.arraycopy(model.vertexCounts(), 0, vertexCounts, 0, vertexCounts.length);
+
+        glMultiDrawArrays(GL_TRIANGLES, indices, vertexCounts);
     }
 
     @MainThread
-    private static void renderTransparentModel(TransparentModel model, Shader shader) {
+    private static void renderTransparentModel(Model model, Shader shader) {
         if (model.isTransparentEmpty()) return;
 
         shader.setUniform("cameraPosition", 3000.0F, 4000.0F, 2000.0F);
         shader.setUniform("lodSize", 1);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, model.bufferOrStart());
-        glDrawArrays(GL_TRIANGLES, 0, model.transparentVertexCount());
+        glDrawArrays(GL_TRIANGLES, model.indices()[TRANSPARENT_INDEX], model.vertexCounts()[TRANSPARENT_INDEX]);
     }
 
     @MainThread
-    private static void renderGlassModel(TransparentModel model, Shader shader) {
+    private static void renderGlassModel(Model model, Shader shader) {
         if (model.isGlassEmpty()) return;
 
         shader.setUniform("lodSize", 1);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, model.bufferOrStart());
-        glDrawArrays(GL_TRIANGLES, model.transparentVertexCount(), model.glassVertexCount());
+        glDrawArrays(GL_TRIANGLES, model.indices()[GLASS_INDEX], model.vertexCounts()[GLASS_INDEX]);
     }
 
     @MainThread
@@ -157,8 +160,7 @@ public final class StructureDisplay extends UiButton {
     }
 
     private final Vector2i lastCursorPos = new Vector2i();
-    private final OpaqueModel opaqueModel;
-    private final TransparentModel transparentModel;
+    private final Model model;
     private final int sizeX, sizeY, sizeZ;
 
     private float zoom = 1.0F;

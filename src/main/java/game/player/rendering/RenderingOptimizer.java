@@ -38,7 +38,7 @@ public final class RenderingOptimizer {
 
         shadowIndirectBuffer = glGenBuffers();
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, shadowIndirectBuffer);
-        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) chunksPerLod * INDIRECT_COMMAND_SIZE * 6, GL_DYNAMIC_DRAW);
+        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) chunksPerLod * INDIRECT_COMMAND_SIZE * 7, GL_DYNAMIC_DRAW);
 
         opaqueIndirectBuffer = glGenBuffers();
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, opaqueIndirectBuffer);
@@ -132,37 +132,20 @@ public final class RenderingOptimizer {
 
     // Shadow mapping interface
     @MainThread
-    public void populateOpaqueShadowIndirectBuffer(int shadowLod, float renderTime) {
+    public void populateShadowIndirectBuffer(int shadowLod, float renderTime) {
         Vector3f sunDirection = Transformation.getSunDirection(renderTime);
-        int xOffset = sunDirection.x < 0 ? 1 : -1;
-        int yOffset = sunDirection.y < 0 ? 1 : -1;
-        int zOffset = sunDirection.z < 0 ? 1 : -1;
 
         opaqueCommands.clear();
-        for (int chunkIndex = 0; chunkIndex < Game.getWorld().CHUNKS_PER_LOD; chunkIndex++) {
-            OpaqueModel model = meshCollector.getOpaqueModel(chunkIndex, shadowLod);
+        glassCommands.clear();
+        for (Model model : meshCollector.getModelLod(shadowLod)) {
             if (model == null || model.isEmpty()) continue;
-
-            model.addDataWithoutOcclusionCulling(opaqueCommands,
-                    model.chunkX() + xOffset,
-                    model.chunkY() + yOffset,
-                    model.chunkZ() + zOffset, false);
+            model.addDataForShadowMapping(opaqueCommands, glassCommands, sunDirection);
         }
-        shadowDrawCount = opaqueCommands.size() / INDIRECT_COMMAND_INT_SIZE;
+        opaqueShadowDrawCount = opaqueCommands.size() / INDIRECT_COMMAND_INT_SIZE;
+        glassShadowDrawCount = glassCommands.size() / INDIRECT_COMMAND_INT_SIZE;
+        glassShadowIndirectOffset = opaqueCommands.size() * Integer.BYTES;
         glNamedBufferSubData(shadowIndirectBuffer, 0, intoDirectBuffer(opaqueCommands));
-    }
-
-    @MainThread
-    public void populateGlassShadowIndirectBuffer(int shadowLod) {
-        opaqueCommands.clear();
-        for (int chunkIndex = 0; chunkIndex < Game.getWorld().CHUNKS_PER_LOD; chunkIndex++) {
-            TransparentModel model = meshCollector.getTransparentModel(chunkIndex, shadowLod);
-            if (model == null || model.isGlassEmpty()) continue;
-
-            model.addGlassData(opaqueCommands);
-        }
-        shadowDrawCount = opaqueCommands.size() / INDIRECT_COMMAND_INT_SIZE;
-        glNamedBufferSubData(shadowIndirectBuffer, 0, intoDirectBuffer(opaqueCommands));
+        glNamedBufferSubData(shadowIndirectBuffer, glassShadowIndirectOffset, intoDirectBuffer(glassCommands));
     }
 
     @MainThread
@@ -171,8 +154,18 @@ public final class RenderingOptimizer {
     }
 
     @MainThread
-    public int getShadowDrawCount() {
-        return shadowDrawCount;
+    public int getOpaqueShadowDrawCount() {
+        return opaqueShadowDrawCount;
+    }
+
+    @MainThread
+    public int getGlassShadowDrawCount() {
+        return glassShadowDrawCount;
+    }
+
+    @MainThread
+    public int getGlassShadowIndirectOffset() {
+        return glassShadowIndirectOffset;
     }
 
     @MainThread
@@ -290,11 +283,11 @@ public final class RenderingOptimizer {
                  end = startIndex + Long.SIZE; chunkIndex < end;
                  chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits ^= 1L << chunkIndex)) {
 
-                OpaqueModel opaqueModel = meshCollector.getOpaqueModel(chunkIndex, lod);
+                Model model = meshCollector.getModel(chunkIndex, lod);
 
-                long lodModelX = opaqueModel.chunkX();
-                long lodModelY = opaqueModel.chunkY();
-                long lodModelZ = opaqueModel.chunkZ();
+                long lodModelX = model.chunkX();
+                long lodModelY = model.chunkY();
+                long lodModelZ = model.chunkZ();
 
                 if (modelFarEnoughAway(lodModelX, lodModelY, lodModelZ, lod)) continue;
 
@@ -378,21 +371,20 @@ public final class RenderingOptimizer {
                  end = startIndex + Long.SIZE; chunkIndex < end;
                  chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits ^= 1L << chunkIndex)) {
 
-                OpaqueModel opaqueModel = meshCollector.getOpaqueModel(chunkIndex, lod);
-                TransparentModel transparentModel = meshCollector.getTransparentModel(chunkIndex, lod);
-                if (opaqueModel.isEmpty() && transparentModel.isEmpty()) continue;
+                Model model = meshCollector.getModel(chunkIndex, lod);
+                if (model.isEmpty()) continue;
                 AABB occludee = meshCollector.getOccludee(chunkIndex, lod);
                 AABB occluder = meshCollector.getOccluder(chunkIndex, lod);
 
                 drawCount++;
-                boolean isBorderChunk = isLodBorderChunk(opaqueModel.chunkX(), opaqueModel.chunkY(), opaqueModel.chunkZ(), lod);
-                opaqueModel.addDataWithOcclusionCulling(opaqueCommands, lodCameraChunkX, lodCameraChunkY, lodCameraChunkZ, isBorderChunk);
-                transparentModel.addDataWithOcclusionCulling(transparentCommands, glassCommands);
-                if (!opaqueModel.isEmpty() && !meshCollector.isIsolated(opaqueModel.chunkX(), opaqueModel.chunkY(), opaqueModel.chunkZ(), lod))
-                    occluder.addData(occluders, (int) opaqueModel.totalX(), (int) opaqueModel.totalY(), (int) opaqueModel.totalZ(), lod);
-                occludee.addData(occludees, (int) opaqueModel.totalX(), (int) opaqueModel.totalY(), (int) opaqueModel.totalZ(), lod);
+                boolean isBorderChunk = isLodBorderChunk(model.chunkX(), model.chunkY(), model.chunkZ(), lod);
+                model.addDataWithOcclusionCulling(opaqueCommands, transparentCommands, glassCommands,
+                        lodCameraChunkX, lodCameraChunkY, lodCameraChunkZ, isBorderChunk);
+                if (!model.isOpaqueEmpty() && !meshCollector.isIsolated(model.chunkX(), model.chunkY(), model.chunkZ(), lod))
+                    occluder.addData(occluders, (int) model.totalX(), (int) model.totalY(), (int) model.totalZ(), lod);
+                occludee.addData(occludees, (int) model.totalX(), (int) model.totalY(), (int) model.totalZ(), lod);
 
-                if (Utils.chunkDistance(lodCameraChunkX, lodCameraChunkY, lodCameraChunkZ, opaqueModel.chunkX(), opaqueModel.chunkY(), opaqueModel.chunkZ(), lod) <= 1) {
+                if (Utils.chunkDistance(lodCameraChunkX, lodCameraChunkY, lodCameraChunkZ, model.chunkX(), model.chunkY(), model.chunkZ(), lod) <= 1) {
                     opaqueCommands.set(opaqueCommands.size() - 3, 1);
                     opaqueCommands.set(opaqueCommands.size() - 7, 1);
                     opaqueCommands.set(opaqueCommands.size() - 11, 1);
@@ -430,12 +422,11 @@ public final class RenderingOptimizer {
                  end = startIndex + Long.SIZE; chunkIndex < end;
                  chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits ^= 1L << chunkIndex)) {
 
-                OpaqueModel opaqueModel = meshCollector.getOpaqueModel(chunkIndex, lod);
-                TransparentModel transparentModel = meshCollector.getTransparentModel(chunkIndex, lod);
+                Model model = meshCollector.getModel(chunkIndex, lod);
 
-                boolean isBorderChunk = isLodBorderChunk(opaqueModel.chunkX(), opaqueModel.chunkY(), opaqueModel.chunkZ(), lod);
-                opaqueModel.addDataWithoutOcclusionCulling(opaqueCommands, lodCameraChunkX, lodCameraChunkY, lodCameraChunkZ, isBorderChunk);
-                transparentModel.addDataWithoutOcclusionCulling(transparentCommands, glassCommands);
+                boolean isBorderChunk = isLodBorderChunk(model.chunkX(), model.chunkY(), model.chunkZ(), lod);
+                model.addDataWithoutOcclusionCulling(opaqueCommands, transparentCommands, glassCommands,
+                        lodCameraChunkX, lodCameraChunkY, lodCameraChunkZ, isBorderChunk);
             }
         }
         lodDrawCounts[lod * 3 + 0] = opaqueCommands.size() / INDIRECT_COMMAND_INT_SIZE - oldOpaqueDrawCount;
@@ -523,7 +514,7 @@ public final class RenderingOptimizer {
     private final long[][] visibilityBits = new long[Game.getWorld().LOD_COUNT][LONGS_PER_LOD_BITS];
     private final long[] lodStarts = new long[Game.getWorld().LOD_COUNT * 3];
     private final int[] lodDrawCounts = new int[Game.getWorld().LOD_COUNT * 3];
-    private int shadowDrawCount;
+    private int opaqueShadowDrawCount, glassShadowDrawCount, glassShadowIndirectOffset;
 
     private final IntArrayList opaqueCommands = new IntArrayList(INDIRECT_COMMAND_SIZE * 256);
     private final IntArrayList transparentCommands = new IntArrayList(INDIRECT_COMMAND_SIZE * 128);

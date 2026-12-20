@@ -61,7 +61,7 @@ public interface StructurePart extends ModelPart {
         Structure structure = structure();
 
         Mesh mesh = generator.generateMesh(structure);
-        int[] opaqueVertices = mesh.opaqueVertices();
+        int[] opaqueVertices = mesh.vertices();
         for (int vertexIndex = 0; vertexIndex < opaqueVertices.length; vertexIndex += MeshGenerator.INTS_PER_VERTEX) {
             int x = opaqueVertices[vertexIndex + 0];
             int y = opaqueVertices[vertexIndex + 1];

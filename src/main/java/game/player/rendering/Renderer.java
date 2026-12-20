@@ -383,7 +383,7 @@ public final class Renderer extends Renderable {
         glEnable(GL_CULL_FACE);
         glDisable(GL_BLEND);
 
-
+        renderingOptimizer.populateShadowIndirectBuffer(shadowLod, renderTime);
         {
             Shader shader = AssetManager.get(Shaders.CHUNK_SHADOW);
             shader.bind();
@@ -394,12 +394,10 @@ public final class Renderer extends Renderable {
                     cameraPosition.longY & ~CHUNK_SIZE_MASK,
                     cameraPosition.longZ & ~CHUNK_SIZE_MASK);
 
-            renderingOptimizer.populateOpaqueShadowIndirectBuffer(shadowLod, renderTime);
-
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
             glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getShadowIndirectBuffer());
 
-            int drawCount = renderingOptimizer.getShadowDrawCount();
+            int drawCount = renderingOptimizer.getOpaqueShadowDrawCount();
             glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
             glMultiDrawArraysIndirect(GL_TRIANGLES, 0, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         } // Opaque chunk Shadows
@@ -430,12 +428,12 @@ public final class Renderer extends Renderable {
             setUpGlassRendering(shader, sunMatrices[currentShadowIndex], cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
             shader.setUniform("lodSize", 1 << shadowLod);
 
-            renderingOptimizer.populateGlassShadowIndirectBuffer(shadowLod);
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
             glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getShadowIndirectBuffer());
 
-            int drawCount = renderingOptimizer.getShadowDrawCount();
-            glMultiDrawArraysIndirect(GL_TRIANGLES, 0, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            int drawCount = renderingOptimizer.getGlassShadowDrawCount();
+            int indirectOffset = renderingOptimizer.getGlassShadowIndirectOffset();
+            glMultiDrawArraysIndirect(GL_TRIANGLES, indirectOffset, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
 
         if (ToggleSettings.GLASS_CASTS_SHADOWS.value() && ToggleSettings.PARTICLES_CAST_SHADOWS.value() && currentShadowIndex == 0) {
@@ -930,8 +928,8 @@ public final class Renderer extends Renderable {
         for (Chunk chunk : Game.getWorld().getLod(lod)) {
             if (chunk == null) continue;
             if ((renderingOptimizer.getVisibilityBits(lod)[chunk.INDEX >> 6] & 1L << chunk.INDEX) == 0) continue;
-            OpaqueModel opaqueModel = meshCollector.getOpaqueModel(chunk.INDEX, lod);
-            if (opaqueModel == null || opaqueModel.isEmpty()) continue;
+            Model model = meshCollector.getModel(chunk.INDEX, lod);
+            if (model == null || model.isEmpty()) continue;
 
             AABB occludee = meshCollector.getOccludee(chunk.INDEX, chunk.LOD);
             if (occludee == null) continue;

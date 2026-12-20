@@ -10,37 +10,13 @@ import static org.lwjgl.opengl.GL46.*;
 public final class ObjectLoader {
 
     @MainThread
-    public static OpaqueModel loadOpaqueModel(Mesh mesh) {
+    public static Model loadModel(Mesh mesh) {
         Vector3l position = mesh.getWorldCoordinate();
-        if (mesh.opaqueVertices().length == 0) return new OpaqueModel(position, null, 0, mesh.lod(), true);
-        int vertexBuffer = glCreateBuffers();
-        glNamedBufferData(vertexBuffer, mesh.opaqueVertices(), GL_STATIC_COPY);
-        return new OpaqueModel(position, mesh.vertexCounts(), vertexBuffer, mesh.lod(), true);
-    }
-
-    @MainThread
-    public static TransparentModel loadTransparentModel(Mesh mesh) {
-        Vector3l position = mesh.getWorldCoordinate();
-        if (mesh.transparentVertices().length == 0) return new TransparentModel(position, 0, 0, 0, mesh.lod(), false);
-        int vertexBuffer = glCreateBuffers();
-        glNamedBufferData(vertexBuffer, mesh.transparentVertices(), GL_STATIC_COPY);
-        return new TransparentModel(position, mesh.transparentVertexCount(), mesh.glassVertexCount(), vertexBuffer, mesh.lod(), true);
-    }
-
-    @MainThread
-    public static OpaqueModel loadCombinedModel(Mesh mesh) {
-        Vector3l position = mesh.getWorldCoordinate();
-        if (mesh.opaqueVertices().length == 0 && mesh.transparentVertices().length == 0)
-            return new OpaqueModel(position, null, 0, mesh.lod(), true);
+        if (mesh.vertices().length == 0) return new Model(position, null, 0, mesh.lod(), true);
         int vertexBuffer = glCreateBuffers();
 
-        mesh.vertexCounts()[6] = mesh.transparentVertexCount() + mesh.glassVertexCount();
-        int[] vertices = new int[mesh.opaqueVertices().length + mesh.transparentVertices().length];
-        System.arraycopy(mesh.opaqueVertices(), 0, vertices, 0, mesh.opaqueVertices().length);
-        System.arraycopy(mesh.transparentVertices(), 0, vertices, mesh.opaqueVertices().length, mesh.transparentVertices().length);
-
-        glNamedBufferData(vertexBuffer, vertices, GL_STATIC_COPY);
-        return new OpaqueModel(position, mesh.vertexCounts(), vertexBuffer, mesh.lod(), true);
+        glNamedBufferData(vertexBuffer, mesh.vertices(), GL_STATIC_COPY);
+        return new Model(position, mesh.vertexCounts(), vertexBuffer, mesh.lod(), true);
     }
 
     @MainThread

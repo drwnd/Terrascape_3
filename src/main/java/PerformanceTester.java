@@ -64,7 +64,7 @@ public final class PerformanceTester {
         for (int chunkY = -chunkCount + 1; chunkY < chunkCount - 1; chunkY++) {
             Chunk chunk = world.getChunk(chunkX, chunkY, chunkZ, 0);
             Mesh mesh = meshGenerator.generateMesh(chunk, chunk.getNeighbors());
-            if (mesh.glassVertexCount() == 1234567890) System.out.println("Use mesh for something");
+            if (mesh.vertexCounts()[0] == 1234567890) System.out.println("Use mesh for something");
         }
     }
 
