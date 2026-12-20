@@ -39,7 +39,7 @@ public final class Player extends Entity {
         particleCollector = new ParticleCollector();
         camera = new Camera();
         input = new PlayerInput(this);
-        renderer = new Renderer(this, meshCollector);
+        renderer = new Renderer(this);
         interactionHandler = new InteractionHandler();
         hotbar = new Hotbar();
         inventory = new Inventory();

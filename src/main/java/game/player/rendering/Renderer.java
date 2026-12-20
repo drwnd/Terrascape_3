@@ -47,13 +47,13 @@ public final class Renderer extends Renderable {
     public int renderedOpaqueModels, renderedTransparentModels, renderedGlassModels;
 
     @MainThread
-    public Renderer(Player player, MeshCollector meshCollector) {
+    public Renderer(Player player) {
         super(new Vector2f(1.0F, 1.0F), new Vector2f(0.0F, 0.0F));
         this.player = player;
         setDoAutoFocusScaling(false);
         debugLines = DebugScreenLine.getDebugLines();
 
-        renderingOptimizer = new RenderingOptimizer(meshCollector);
+        renderingOptimizer = new RenderingOptimizer();
         crosshair = new UiElement(new Vector2f(), new Vector2f(), Textures.CROSSHAIR);
         crosshair.setScaleWithGuiSize(false);
         crosshair.setDoAutoFocusScaling(false);
@@ -97,7 +97,7 @@ public final class Renderer extends Renderable {
     @MainThread
     public void reloadRenderingOptimizer() {
         renderingOptimizer.cleanUp();
-        renderingOptimizer = new RenderingOptimizer(player.getMeshCollector());
+        renderingOptimizer = new RenderingOptimizer();
     }
 
 

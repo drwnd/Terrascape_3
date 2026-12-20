@@ -30,7 +30,6 @@ public final class ShaderLoader {
             case Shaders.MODEL_SHADOW -> new RenderShader("Model.vert", "Null.frag", identifier);
             case Shaders.TEXTURE_LAYER -> new GuiShader("Gui.vert", "TextureLayer.frag", identifier);
             case Shaders.CULLING -> new ComputeShader("Culling.comp", identifier);
-            case Shaders.SET_INSTANCE_COUNT -> new ComputeShader("SetInstanceCount.comp", identifier);
             case Shaders.COMPACT_COMMAND_BUFFERS -> new ComputeShader("CompactCommandBuffers.comp", identifier);
             case Shaders.REMOVE_VISIBILITY_OVERLAP -> new ComputeShader("RemoveVisibilityOverlap.comp", identifier);
 

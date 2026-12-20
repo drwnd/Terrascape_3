@@ -79,14 +79,14 @@ void main() {
 
     bool isInFrustum = testAABB(minPosition.x, minPosition.y, minPosition.z, maxPosition.x, maxPosition.y, maxPosition.z);
 
-    if (!isInFrustum || (cameraChunkPosition.z >> lod) < chunkZ) opaqueCommands[commandIndex * 7 + NORTH].instanceCount = 0;
-    if (!isInFrustum || (cameraChunkPosition.y >> lod) < chunkY) opaqueCommands[commandIndex * 7 + TOP].instanceCount = 0;
-    if (!isInFrustum || (cameraChunkPosition.x >> lod) < chunkX) opaqueCommands[commandIndex * 7 + WEST].instanceCount = 0;
-    if (!isInFrustum || (cameraChunkPosition.z >> lod) > chunkZ) opaqueCommands[commandIndex * 7 + SOUTH].instanceCount = 0;
-    if (!isInFrustum || (cameraChunkPosition.y >> lod) > chunkY) opaqueCommands[commandIndex * 7 + BOTTOM].instanceCount = 0;
-    if (!isInFrustum || (cameraChunkPosition.x >> lod) > chunkX) opaqueCommands[commandIndex * 7 + EAST].instanceCount = 0;
+    opaqueCommands[commandIndex * 7 + NORTH].instanceCount = isInFrustum && (cameraChunkPosition.z >> lod) >= chunkZ ? 1 : 0;
+    opaqueCommands[commandIndex * 7 + TOP].instanceCount = isInFrustum && (cameraChunkPosition.y >> lod) >= chunkY ? 1 : 0;
+    opaqueCommands[commandIndex * 7 + WEST].instanceCount = isInFrustum && (cameraChunkPosition.x >> lod) >= chunkX ? 1 : 0;
+    opaqueCommands[commandIndex * 7 + SOUTH].instanceCount = isInFrustum && (cameraChunkPosition.z >> lod) <= chunkZ ? 1 : 0;
+    opaqueCommands[commandIndex * 7 + BOTTOM].instanceCount = isInFrustum && (cameraChunkPosition.y >> lod) <= chunkY ? 1 : 0;
+    opaqueCommands[commandIndex * 7 + EAST].instanceCount = isInFrustum && (cameraChunkPosition.x >> lod) <= chunkX ? 1 : 0;
     opaqueCommands[commandIndex * 7 + SIDES].instanceCount = 0;
 
-    if (!isInFrustum) transparentCommands[commandIndex].instanceCount = 0;
-    if (!isInFrustum) glassCommands[commandIndex].instanceCount = 0;
+    transparentCommands[commandIndex].instanceCount = isInFrustum ? 1 : 0;
+    glassCommands[commandIndex].instanceCount = isInFrustum ? 1 : 0;
 }
