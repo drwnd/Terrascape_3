@@ -315,7 +315,8 @@ public final class RenderingOptimizer {
         glCullFace(GL_BACK);
         glDepthFunc(GL_GEQUAL);
         glDepthMask(false);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, occlusionVisibilityBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, occludeeBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, occlusionVisibilityBuffer);
 
         glDrawArrays(GL_TRIANGLES, 0, 36 * Game.getWorld().LOD_COUNT * Game.getWorld().CHUNKS_PER_LOD);
 
