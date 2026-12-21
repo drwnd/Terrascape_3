@@ -122,12 +122,7 @@ public final class MeshCollector {
 
     @MainThread
     public void copyVisibilityBits(long[] destination, int lod) {
-        System.arraycopy(isVisible[lod], 0, destination, 0, isPresent[lod].length);
-    }
-
-    @MainThread
-    public long[] getVisibilityBits(int lod) {
-        return isVisible[lod];
+        System.arraycopy(isVisible[lod], 0, destination, 0, isVisible[lod].length);
     }
 
     @MainThread
@@ -155,7 +150,7 @@ public final class MeshCollector {
     @MainThread
     private void setVisible(boolean visible, int chunkIndex, int lod) {
         if (visible) isVisible[lod][chunkIndex >> 6] |= 1L << chunkIndex;
-        else isPresent[lod][chunkIndex >> 6] &= ~(1L << chunkIndex);
+        else isVisible[lod][chunkIndex >> 6] &= ~(1L << chunkIndex);
     }
 
     @MainThread
