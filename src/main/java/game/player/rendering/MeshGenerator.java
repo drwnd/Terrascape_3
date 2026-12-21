@@ -135,15 +135,7 @@ public final class MeshGenerator {
 
     private AABB getOccludee() {
         AABB occludee = AABB.newMinChunkAABB();
-
         for (IntArrayList vertices : verticesLists) addToAABB(vertices, occludee);
-
-        occludee.maxX += 1;
-        occludee.maxY += 1;
-        occludee.maxZ += 1;
-        occludee.minX -= 1;
-        occludee.minY -= 1;
-        occludee.minZ -= 1;
         return occludee;
     }
 
@@ -160,22 +152,19 @@ public final class MeshGenerator {
 
     private static void addToAABB(AABB aabb, int x, int y, int z, int faceData) {
         int side = faceData >> 8 & 7;
-        int faceSize1 = (faceData >> 17 & 63) + 1, faceSize2 = (faceData >> 11 & 63) + 1;
+        int faceSize1 = (faceData >> 17 & 63), faceSize2 = (faceData >> 11 & 63);
 
         int maxX = x + switch (side) {
             case NORTH, SOUTH -> faceSize2;
             case TOP, BOTTOM -> faceSize1;
-            case WEST -> 1;
             default -> 0;
         };
         int maxY = y + switch (side) {
             case NORTH, WEST, SOUTH, EAST -> faceSize1;
-            case TOP -> 1;
             default -> 0;
         };
         int maxZ = z + switch (side) {
             case TOP, BOTTOM, WEST, EAST -> faceSize2;
-            case NORTH -> 1;
             default -> 0;
         };
 

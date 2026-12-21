@@ -22,7 +22,8 @@ public enum Shaders implements ShaderIdentifier {
     TRANSPARENCY_APPLIER,
     MODEL,
     MODEL_SHADOW,
-    TEXTURE_LAYER;
+    TEXTURE_LAYER,
+    CULLING;
 
     @Override
     @MainThread

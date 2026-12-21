@@ -29,6 +29,7 @@ public final class ShaderLoader {
             case Shaders.MODEL -> new RenderShader("Model.vert", "Model.frag", identifier);
             case Shaders.MODEL_SHADOW -> new RenderShader("Model.vert", "Null.frag", identifier);
             case Shaders.TEXTURE_LAYER -> new GuiShader("Gui.vert", "TextureLayer.frag", identifier);
+            case Shaders.CULLING -> new ComputeShader("Culling.comp", identifier);
 
             case ComputeShaders.ARC -> new ComputeShader("shapeShaders/Arc.comp", identifier);
             case ComputeShaders.CONE -> new ComputeShader("shapeShaders/Cone.comp", identifier);

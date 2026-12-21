@@ -1,7 +1,6 @@
 package game.player.rendering;
 
 import core.assets.AssetManager;
-import core.assets.CoreVertexArrays;
 import core.language.Translatable;
 import core.rendering_api.shaders.Shader;
 import core.settings.optionSettings.Option;
@@ -17,12 +16,12 @@ import game.utils.Position;
 import game.utils.Transformation;
 import game.utils.Utils;
 
-import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 import org.lwjgl.BufferUtils;
 
 import java.nio.IntBuffer;
+import java.nio.LongBuffer;
+import java.util.Arrays;
 
 import static game.utils.Constants.*;
 import static org.lwjgl.opengl.GL46.*;
@@ -30,15 +29,14 @@ import static org.lwjgl.opengl.GL46.*;
 public final class RenderingOptimizer {
 
     public static final int INDIRECT_COMMAND_SIZE = 16;
+    public static final int AABB_INT_SIZE = 4;
+    public static final int MODEL_SIZE = 64;
+    public static final int MODEL_INT_SIZE = MODEL_SIZE / Integer.BYTES;
 
     @MainThread
     public RenderingOptimizer(MeshCollector meshCollector) {
         this.meshCollector = meshCollector;
         int chunksPerLod = Game.getWorld().CHUNKS_PER_LOD, lodCount = Game.getWorld().LOD_COUNT;
-
-        shadowIndirectBuffer = glGenBuffers();
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, shadowIndirectBuffer);
-        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) chunksPerLod * INDIRECT_COMMAND_SIZE * 7, GL_DYNAMIC_DRAW);
 
         opaqueIndirectBuffer = glGenBuffers();
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, opaqueIndirectBuffer);
@@ -52,13 +50,27 @@ public final class RenderingOptimizer {
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, glassIndirectBuffer);
         glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) lodCount * chunksPerLod * INDIRECT_COMMAND_SIZE, GL_DYNAMIC_DRAW);
 
-        occluderBuffer = glGenBuffers();
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, occluderBuffer);
-        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * chunksPerLod * AABB_INT_SIZE * Integer.BYTES, GL_DYNAMIC_DRAW);
+        shadowIndirectBuffer = glGenBuffers();
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, shadowIndirectBuffer);
+        glBufferData(GL_DRAW_INDIRECT_BUFFER, (long) chunksPerLod * INDIRECT_COMMAND_SIZE * 6, GL_DYNAMIC_DRAW);
 
-        occludeeBuffer = glGenBuffers();
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, occludeeBuffer);
-        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * chunksPerLod * AABB_INT_SIZE * Integer.BYTES, GL_DYNAMIC_DRAW);
+        modelBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, modelBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * chunksPerLod * MODEL_SIZE, GL_DYNAMIC_DRAW);
+
+        atomicCounterBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, atomicCounterBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) IntSettings.LOD_COUNT.max() * 3 * Integer.BYTES, GL_DYNAMIC_DRAW);
+
+        visibilityBitsBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, visibilityBitsBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * LONGS_PER_LOD * Long.BYTES, GL_DYNAMIC_DRAW);
+
+        lodBorderBitsBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, lodBorderBitsBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * LONGS_PER_LOD * Long.BYTES, GL_DYNAMIC_DRAW);
+
+        resetModelData();
     }
 
     @MainThread
@@ -69,51 +81,59 @@ public final class RenderingOptimizer {
         cameraChunkX = cameraPosition.longX >>> CHUNK_SIZE_BITS;
         cameraChunkY = cameraPosition.longY >>> CHUNK_SIZE_BITS;
         cameraChunkZ = cameraPosition.longZ >>> CHUNK_SIZE_BITS;
-        cameraX = cameraPosition.longX;
-        cameraY = cameraPosition.longY;
-        cameraZ = cameraPosition.longZ;
+
+        Arrays.fill(modelOrderedVisibilityBits, 0L);
+        Arrays.fill(modelOrderedLodBorderBits, 0L);
 
         int lodCount = Game.getWorld().LOD_COUNT;
-        for (int lod = 0; lod < lodCount; lod++) computeLodVisibility(frustumIntersection, lod);
+        for (int lod = 0; lod < lodCount; lod++) meshCollector.copyPresentBits(visibilityBits[lod], lod);
         for (int lod = lodCount - 1; lod > 0; lod--) removeLodVisibilityOverlap(lod);
+//        for (int lod = 0; lod < lodCount; lod++) orderBitsInModelOrder(lod);
 
-        opaqueCommands.clear();
-        transparentCommands.clear();
-        glassCommands.clear();
-        if (OptionSettings.OCCLUSION_CULLING.value() != OcclusionCullingOptions.DISABLED)
-            generateIndirectCommandsWithOcclusionCulling(cameraPosition, projectionViewMatrix);
-        else generateIndirectCommandsWithoutOcclusionCulling();
+        glNamedBufferSubData(visibilityBitsBuffer, 0, intoDirectBuffer(modelOrderedVisibilityBits));
+        glNamedBufferSubData(lodBorderBitsBuffer, 0, intoDirectBuffer(modelOrderedLodBorderBits));
+
+        if (OptionSettings.OCCLUSION_CULLING.value() == OcclusionCullingOptions.DISABLED)
+            computeCullingNoOcclusionCulling(cameraPosition, frustumIntersection);
+        else throw new UnsupportedOperationException("Implement it idiot");
     }
 
     @MainThread
-    public long getOpaqueLodStart(int lod) {
-        return lodStarts[lod * 3];
+    public void setModelData(Model model) {
+        if (model.isEmpty()) return;
+        IntArrayList data = new IntArrayList(MODEL_INT_SIZE);
+        model.addGPUData(data);
+        glNamedBufferSubData(modelBuffer, (long) modelBufferSize * MODEL_SIZE, intoDirectBuffer(data));
+
+        int lod = model.lod(), chunkIndex = model.chunkIndex();
+        modelIndices[lod][chunkIndex] = modelBufferSize;
+        reverseModelIndices[modelBufferSize] = (long) lod << Integer.SIZE | chunkIndex;
+        modelBufferSize++;
     }
 
     @MainThread
-    public int getOpaqueLodDrawCount(int lod) {
-        return lodDrawCounts[lod * 3];
+    public void resetModelData(Model model) {
+        if (model.isEmpty()) return;
+        int lod = model.lod(), chunkIndex = model.chunkIndex(), modelIndex = modelIndices[lod][chunkIndex];
+        modelBufferSize--;
+        if (modelBufferSize == modelIndex) return;
+
+        glCopyNamedBufferSubData(modelBuffer, modelBuffer, (long) modelBufferSize * MODEL_SIZE, (long) modelIndex * MODEL_SIZE, MODEL_SIZE);
+
+        int movedLod = (int) (reverseModelIndices[modelBufferSize] >> Integer.SIZE);
+        int movedChunkIndex = (int) reverseModelIndices[modelBufferSize];
+        reverseModelIndices[modelIndex] = reverseModelIndices[modelBufferSize];
+        modelIndices[movedLod][movedChunkIndex] = modelIndex;
+        modelIndices[lod][chunkIndex] = -1;
     }
 
     @MainThread
-    public long getTransparentLodStart(int lod) {
-        return lodStarts[lod * 3 + 1];
+    public void resetModelData() {
+        glClearNamedBufferData(modelBuffer, GL_R32I, GL_RED_INTEGER, GL_INT, new int[]{0});
+        modelBufferSize = 0;
+        for (int[] lodModelIndices : modelIndices) Arrays.fill(lodModelIndices, -1);
     }
 
-    @MainThread
-    public int getTransparentLodDrawCount(int lod) {
-        return lodDrawCounts[lod * 3 + 1];
-    }
-
-    @MainThread
-    public long getGlassLodStart(int lod) {
-        return lodStarts[lod * 3 + 2];
-    }
-
-    @MainThread
-    public int getGlassLodDrawCount(int lod) {
-        return lodDrawCounts[lod * 3 + 2];
-    }
 
     @MainThread
     public int getOpaqueIndirectBuffer() {
@@ -130,22 +150,28 @@ public final class RenderingOptimizer {
         return glassIndirectBuffer;
     }
 
+    @MainThread
+    public int getCounterBuffer() {
+        return atomicCounterBuffer;
+    }
+
     // Shadow mapping interface
     @MainThread
     public void populateShadowIndirectBuffer(int shadowLod, float renderTime) {
-        Vector3f sunDirection = Transformation.getSunDirection(renderTime);
-
-        opaqueCommands.clear();
-        glassCommands.clear();
-        for (Model model : meshCollector.getModelLod(shadowLod)) {
-            if (model == null || model.isEmpty()) continue;
-            model.addDataForShadowMapping(opaqueCommands, glassCommands, sunDirection);
-        }
-        opaqueShadowDrawCount = opaqueCommands.size() / INDIRECT_COMMAND_INT_SIZE;
-        glassShadowDrawCount = glassCommands.size() / INDIRECT_COMMAND_INT_SIZE;
-        glassShadowIndirectOffset = opaqueCommands.size() * Integer.BYTES;
-        glNamedBufferSubData(shadowIndirectBuffer, 0, intoDirectBuffer(opaqueCommands));
-        glNamedBufferSubData(shadowIndirectBuffer, glassShadowIndirectOffset, intoDirectBuffer(glassCommands));
+        // TODO
+//        Vector3f sunDirection = Transformation.getSunDirection(renderTime);
+//
+//        opaqueCommands.clear();
+//        glassCommands.clear();
+//        for (Model model : meshCollector.getModelLod(shadowLod)) {
+//            if (model == null || model.isEmpty()) continue;
+//            model.addDataForShadowMapping(opaqueCommands, glassCommands, sunDirection);
+//        }
+//        opaqueShadowDrawCount = opaqueCommands.size() / INDIRECT_COMMAND_INT_SIZE;
+//        glassShadowDrawCount = glassCommands.size() / INDIRECT_COMMAND_INT_SIZE;
+//        glassShadowIndirectOffset = opaqueCommands.size() * Integer.BYTES;
+//        glNamedBufferSubData(shadowIndirectBuffer, 0, intoDirectBuffer(opaqueCommands));
+//        glNamedBufferSubData(shadowIndirectBuffer, glassShadowIndirectOffset, intoDirectBuffer(glassCommands));
     }
 
     @MainThread
@@ -155,129 +181,36 @@ public final class RenderingOptimizer {
 
     @MainThread
     public int getOpaqueShadowDrawCount() {
-        return opaqueShadowDrawCount;
+        // TODO
+        return 0;
     }
 
     @MainThread
     public int getGlassShadowDrawCount() {
-        return glassShadowDrawCount;
+        // TODO
+        return 0;
     }
 
     @MainThread
     public int getGlassShadowIndirectOffset() {
-        return glassShadowIndirectOffset;
+        // TODO
+        return 0;
     }
 
     @MainThread
     public void cleanUp() {
-        glDeleteBuffers(opaqueIndirectBuffer);
-        glDeleteBuffers(transparentIndirectBuffer);
-        glDeleteBuffers(glassIndirectBuffer);
-        glDeleteBuffers(shadowIndirectBuffer);
-        glDeleteBuffers(occluderBuffer);
-        glDeleteBuffers(occludeeBuffer);
+        glDeleteBuffers(new int[]{
+                opaqueIndirectBuffer, transparentIndirectBuffer, glassIndirectBuffer, shadowIndirectBuffer,
+                modelBuffer, atomicCounterBuffer, visibilityBitsBuffer, lodBorderBitsBuffer
+        });
     }
 
-    @MainThread
-    public long[] getVisibilityBits(int lod) {
-        return visibilityBits[lod];
-    }
-
-
-    @MainThread
-    private void generateIndirectCommandsWithOcclusionCulling(Position cameraPosition, Matrix4f projectionViewMatrix) {
-        occludees.clear();
-        occluders.clear();
-        int lodCount = Game.getWorld().LOD_COUNT;
-        for (int lod = 0; lod < lodCount; lod++) generateIndirectCommandsWithOcclusionCulling(lod);
-        int occludeeCount = occludees.size() / AABB_INT_SIZE;
-        int occluderCount = occluders.size() / AABB_INT_SIZE;
-
-        glNamedBufferSubData(opaqueIndirectBuffer, 0, intoDirectBuffer(opaqueCommands));
-        glNamedBufferSubData(transparentIndirectBuffer, 0, intoDirectBuffer(transparentCommands));
-        glNamedBufferSubData(glassIndirectBuffer, 0, intoDirectBuffer(glassCommands));
-        glNamedBufferSubData(occludeeBuffer, 0, intoDirectBuffer(occludees));
-        glNamedBufferSubData(occluderBuffer, 0, intoDirectBuffer(occluders));
-
-        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
-        renderOccluders(cameraPosition, projectionViewMatrix, occluderCount);
-        renderOccludees(cameraPosition, projectionViewMatrix, occludeeCount);
-    }
-
-    @MainThread
-    private void generateIndirectCommandsWithoutOcclusionCulling() {
-        for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) generateIndirectCommandsWithoutOcclusionCulling(lod);
-
-        glNamedBufferSubData(opaqueIndirectBuffer, 0, intoDirectBuffer(opaqueCommands));
-        glNamedBufferSubData(transparentIndirectBuffer, 0, intoDirectBuffer(transparentCommands));
-        glNamedBufferSubData(glassIndirectBuffer, 0, intoDirectBuffer(glassCommands));
-    }
-
-    @MainThread
-    private void computeLodVisibility(FrustumIntersection frustumIntersection, int lod) {
-        lodVisibilityBits = visibilityBits[lod];
-        meshCollector.copyPresentBits(lodVisibilityBits, lod);
-
-        int width = Game.getWorld().RENDERED_WORLD_WIDTH;
-        long chunkX = (cameraChunkX >> lod) - (width >> 1);
-        long chunkY = (cameraChunkY >> lod) - (width >> 1);
-        long chunkZ = (cameraChunkZ >> lod) - (width >> 1);
-        fillVisibleChunks(frustumIntersection, lod, width, chunkX, chunkY, chunkZ);
-    }
-
-    @MainThread
-    private void fillVisibleChunks(FrustumIntersection intersection, int lod, int length, long chunkX, long chunkY, long chunkZ) {
-        if (length < 1) throw new IllegalArgumentException("Length cannot be %d%n".formatted(length));
-        int chunkSizeBits = CHUNK_SIZE_BITS + lod;
-
-        if (length == 1) {
-            int chunkIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ);
-            if ((lodVisibilityBits[chunkIndex >> 6] & 1L << chunkIndex) != 0 && !intersection.testAab(
-                    (chunkX << chunkSizeBits) - cameraX,
-                    (chunkY << chunkSizeBits) - cameraY,
-                    (chunkZ << chunkSizeBits) - cameraZ,
-                    (chunkX + 1 << chunkSizeBits) - cameraX,
-                    (chunkY + 1 << chunkSizeBits) - cameraY,
-                    (chunkZ + 1 << chunkSizeBits) - cameraZ)) {
-                lodVisibilityBits[chunkIndex >> 6] ^= 1L << chunkIndex;
-            }
-            return;
-        }
-
-        int intersectionType = intersection.intersectAab(
-                (chunkX << chunkSizeBits) - cameraX,
-                (chunkY << chunkSizeBits) - cameraY,
-                (chunkZ << chunkSizeBits) - cameraZ,
-                (chunkX + length << chunkSizeBits) - cameraX,
-                (chunkY + length << chunkSizeBits) - cameraY,
-                (chunkZ + length << chunkSizeBits) - cameraZ);
-
-        if (intersectionType == FrustumIntersection.INTERSECT) {
-            length >>= 1;
-            fillVisibleChunks(intersection, lod, length, chunkX, chunkY, chunkZ);
-            fillVisibleChunks(intersection, lod, length, chunkX, chunkY, chunkZ + length);
-            fillVisibleChunks(intersection, lod, length, chunkX, chunkY + length, chunkZ);
-            fillVisibleChunks(intersection, lod, length, chunkX, chunkY + length, chunkZ + length);
-            fillVisibleChunks(intersection, lod, length, chunkX + length, chunkY, chunkZ);
-            fillVisibleChunks(intersection, lod, length, chunkX + length, chunkY, chunkZ + length);
-            fillVisibleChunks(intersection, lod, length, chunkX + length, chunkY + length, chunkZ);
-            fillVisibleChunks(intersection, lod, length, chunkX + length, chunkY + length, chunkZ + length);
-            return;
-        } else if (intersectionType == FrustumIntersection.INSIDE) return;
-
-        int widthMask = Game.getWorld().RENDERED_WORLD_WIDTH_MASK;
-        for (long x = chunkX; x < chunkX + length; x++)
-            for (long z = chunkZ; z < chunkZ + length; z++) {
-                int chunkIndex = Utils.getChunkIndex(x, chunkY, z);
-                lodVisibilityBits[chunkIndex >> 6] &= getMask(length, chunkIndex, widthMask);
-            }
-    }
 
     @MainThread
     private void removeLodVisibilityOverlap(int lod) {
         long[] lodVisibilityBits = visibilityBits[lod];
 
-        for (int bitsIndex = 0; bitsIndex < LONGS_PER_LOD_BITS; bitsIndex++) {
+        for (int bitsIndex = 0; bitsIndex < LONGS_PER_LOD; bitsIndex++) {
             long visibilityBits = lodVisibilityBits[bitsIndex];
             for (int startIndex = bitsIndex << 6, chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits),
                  end = startIndex + Long.SIZE; chunkIndex < end;
@@ -289,16 +222,42 @@ public final class RenderingOptimizer {
                 long lodModelY = model.chunkY();
                 long lodModelZ = model.chunkZ();
 
-                if (modelFarEnoughAway(lodModelX, lodModelY, lodModelZ, lod)) continue;
+                if (modelFarEnoughAway(lodModelX, lodModelY, lodModelZ, lod)) {
+                    int modelIndex = modelIndices[lod][chunkIndex];
+                    if (modelIndex == -1) continue;
+                    modelOrderedVisibilityBits[modelIndex >> 6] |= 1L << modelIndex;
+                    continue;
+                }
 
                 long nextLodX = lodModelX << 1;
                 long nextLodY = lodModelY << 1;
                 long nextLodZ = lodModelZ << 1;
                 if (modelCubePresent(nextLodX, nextLodY, nextLodZ, lod - 1)) lodVisibilityBits[bitsIndex] &= ~(1L << chunkIndex);
-                else clearModelCubeVisibility(nextLodX, nextLodY, nextLodZ, lod - 1);
+                else {
+                    clearModelCubeVisibility(nextLodX, nextLodY, nextLodZ, lod - 1);
+                    int modelIndex = modelIndices[lod][chunkIndex];
+                    if (modelIndex == -1) continue;
+                    modelOrderedVisibilityBits[modelIndex >> 6] |= 1L << modelIndex;
+                }
+            }
+        }
+        if (lod != 1) return;
+
+        lodVisibilityBits = visibilityBits[0];
+
+        for (int bitsIndex = 0; bitsIndex < LONGS_PER_LOD; bitsIndex++) {
+            long visibilityBits = lodVisibilityBits[bitsIndex];
+            for (int startIndex = bitsIndex << 6, chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits),
+                 end = startIndex + Long.SIZE; chunkIndex < end;
+                 chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits ^= 1L << chunkIndex)) {
+
+                int modelIndex = modelIndices[0][chunkIndex];
+                if (modelIndex == -1) continue;
+                modelOrderedVisibilityBits[modelIndex >> 6] |= 1L << modelIndex;
             }
         }
     }
+
 
     @MainThread
     private boolean modelFarEnoughAway(long lodModelX, long lodModelY, long lodModelZ, int lod) {
@@ -353,178 +312,69 @@ public final class RenderingOptimizer {
         lodVisibilityBits[chunkIndex >> 6] &= ~(3L << chunkIndex);
     }
 
+
     @MainThread
-    private void generateIndirectCommandsWithOcclusionCulling(int lod) {
-        int drawCount = 0;
-        lodStarts[lod * 3 + 0] = (long) opaqueCommands.size() * INDIRECT_COMMAND_INT_SIZE;
-        lodStarts[lod * 3 + 1] = (long) transparentCommands.size() * INDIRECT_COMMAND_INT_SIZE;
-        lodStarts[lod * 3 + 2] = (long) glassCommands.size() * INDIRECT_COMMAND_INT_SIZE;
-
-        long[] lodVisibilityBits = visibilityBits[lod];
-        long lodCameraChunkX = cameraChunkX >> lod;
-        long lodCameraChunkY = cameraChunkY >> lod;
-        long lodCameraChunkZ = cameraChunkZ >> lod;
-
-        for (int bitsIndex = 0; bitsIndex < LONGS_PER_LOD_BITS; bitsIndex++) {
-            long visibilityBits = lodVisibilityBits[bitsIndex];
-            for (int startIndex = bitsIndex << 6, chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits),
-                 end = startIndex + Long.SIZE; chunkIndex < end;
-                 chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits ^= 1L << chunkIndex)) {
-
-                Model model = meshCollector.getModel(chunkIndex, lod);
-                if (model.isEmpty()) continue;
-                AABB occludee = meshCollector.getOccludee(chunkIndex, lod);
-                AABB occluder = meshCollector.getOccluder(chunkIndex, lod);
-
-                drawCount++;
-                boolean isBorderChunk = isLodBorderChunk(model.chunkX(), model.chunkY(), model.chunkZ(), lod);
-                model.addDataWithOcclusionCulling(opaqueCommands, transparentCommands, glassCommands,
-                        lodCameraChunkX, lodCameraChunkY, lodCameraChunkZ, isBorderChunk);
-                if (!model.isOpaqueEmpty() && !meshCollector.isIsolated(model.chunkX(), model.chunkY(), model.chunkZ(), lod))
-                    occluder.addData(occluders, (int) model.totalX(), (int) model.totalY(), (int) model.totalZ(), lod);
-                occludee.addData(occludees, (int) model.totalX(), (int) model.totalY(), (int) model.totalZ(), lod);
-
-                if (Utils.chunkDistance(lodCameraChunkX, lodCameraChunkY, lodCameraChunkZ, model.chunkX(), model.chunkY(), model.chunkZ(), lod) <= 1) {
-                    opaqueCommands.set(opaqueCommands.size() - 3, 1);
-                    opaqueCommands.set(opaqueCommands.size() - 7, 1);
-                    opaqueCommands.set(opaqueCommands.size() - 11, 1);
-                    opaqueCommands.set(opaqueCommands.size() - 15, 1);
-                    opaqueCommands.set(opaqueCommands.size() - 19, 1);
-                    opaqueCommands.set(opaqueCommands.size() - 23, 1);
-                    opaqueCommands.set(opaqueCommands.size() - 27, 1);
-                    transparentCommands.set(transparentCommands.size() - 3, 1);
-                    glassCommands.set(glassCommands.size() - 3, 1);
-                }
-            }
-        }
-        lodDrawCounts[lod * 3 + 0] = drawCount * 7;
-        lodDrawCounts[lod * 3 + 1] = drawCount;
-        lodDrawCounts[lod * 3 + 2] = drawCount;
+    private void orderBitsInModelOrder(int lod) {
+        Arrays.fill(lodBorderBits[lod], 0);
     }
 
-    @MainThread
-    private void generateIndirectCommandsWithoutOcclusionCulling(int lod) {
-        int oldOpaqueDrawCount = opaqueCommands.size() / INDIRECT_COMMAND_INT_SIZE;
-        int oldTransparentDrawCount = transparentCommands.size() / INDIRECT_COMMAND_INT_SIZE;
-        int oldGlassDrawCount = glassCommands.size() / INDIRECT_COMMAND_INT_SIZE;
-        lodStarts[lod * 3 + 0] = (long) opaqueCommands.size() * INDIRECT_COMMAND_INT_SIZE;
-        lodStarts[lod * 3 + 1] = (long) transparentCommands.size() * INDIRECT_COMMAND_INT_SIZE;
-        lodStarts[lod * 3 + 2] = (long) glassCommands.size() * INDIRECT_COMMAND_INT_SIZE;
-
-        long[] lodVisibilityBits = visibilityBits[lod];
-        long lodCameraChunkX = cameraChunkX >> lod;
-        long lodCameraChunkY = cameraChunkY >> lod;
-        long lodCameraChunkZ = cameraChunkZ >> lod;
-
-        for (int bitsIndex = 0; bitsIndex < LONGS_PER_LOD_BITS; bitsIndex++) {
-            long visibilityBits = lodVisibilityBits[bitsIndex];
-            for (int startIndex = bitsIndex << 6, chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits),
-                 end = startIndex + Long.SIZE; chunkIndex < end;
-                 chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits ^= 1L << chunkIndex)) {
-
-                Model model = meshCollector.getModel(chunkIndex, lod);
-
-                boolean isBorderChunk = isLodBorderChunk(model.chunkX(), model.chunkY(), model.chunkZ(), lod);
-                model.addDataWithoutOcclusionCulling(opaqueCommands, transparentCommands, glassCommands,
-                        lodCameraChunkX, lodCameraChunkY, lodCameraChunkZ, isBorderChunk);
-            }
-        }
-        lodDrawCounts[lod * 3 + 0] = opaqueCommands.size() / INDIRECT_COMMAND_INT_SIZE - oldOpaqueDrawCount;
-        lodDrawCounts[lod * 3 + 1] = transparentCommands.size() / INDIRECT_COMMAND_INT_SIZE - oldTransparentDrawCount;
-        lodDrawCounts[lod * 3 + 2] = glassCommands.size() / INDIRECT_COMMAND_INT_SIZE - oldGlassDrawCount;
-    }
 
     @MainThread
-    private void renderOccluders(Position cameraPosition, Matrix4f projectionViewMatrix, int occluderCount) {
-        Shader shader = AssetManager.get(Shaders.AABB);
+    private void computeCullingNoOcclusionCulling(Position cameraPosition, FrustumIntersection frustumIntersection) {
+        Shader shader = AssetManager.get(Shaders.CULLING);
         shader.bind();
-        shader.setUniform("projectionViewMatrix", projectionViewMatrix);
-        shader.setUniform("iCameraPosition",
-                cameraPosition.longX & ~CHUNK_SIZE_MASK,
-                cameraPosition.longY & ~CHUNK_SIZE_MASK,
-                cameraPosition.longZ & ~CHUNK_SIZE_MASK);
+        shader.setUniform("cameraChunkPosition", cameraPosition.getChunkCoordinate());
+        shader.setUniform("iCameraPosition", cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
+        shader.setUniform("modelBufferSize", modelBufferSize);
+        shader.setUniform("chunksPerLod", Game.getWorld().CHUNKS_PER_LOD);
+        frustumIntersection.setUniforms(shader);
 
-        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-        glEnable(GL_DEPTH_TEST);
-        glEnable(GL_CULL_FACE);
-        glCullFace(GL_FRONT);
-        glDisable(GL_STENCIL_TEST);
-        glDisable(GL_BLEND);
-        glDepthFunc(GL_GREATER);
-        glDepthMask(true);
-        glColorMask(false, false, false, false);
-        if (OptionSettings.OCCLUSION_CULLING.value() != OcclusionCullingOptions.AGGRESSIVE) glClear(GL_DEPTH_BUFFER_BIT);
-
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, occluderBuffer);
-        glDrawArrays(GL_TRIANGLES, 0, 36 * occluderCount);
-    }
-
-    @MainThread
-    private void renderOccludees(Position cameraPosition, Matrix4f projectionViewMatrix, int occludeeCount) {
-        Shader shader = AssetManager.get(Shaders.OCCLUSION_CULLING);
-        shader.bind();
-        shader.setUniform("projectionViewMatrix", projectionViewMatrix);
-        shader.setUniform("iCameraPosition",
-                cameraPosition.longX & ~CHUNK_SIZE_MASK,
-                cameraPosition.longY & ~CHUNK_SIZE_MASK,
-                cameraPosition.longZ & ~CHUNK_SIZE_MASK);
-
-        glCullFace(GL_BACK);
-        glDepthFunc(GL_GEQUAL);
-        glDepthMask(false);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, occludeeBuffer);
+        glClearNamedBufferData(atomicCounterBuffer, GL_R32I, GL_RED_INTEGER, GL_INT, new int[]{0});
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, modelBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, opaqueIndirectBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, transparentIndirectBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, glassIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, visibilityBitsBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, lodBorderBitsBuffer);
+        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 6, atomicCounterBuffer);
 
-        glDrawArrays(GL_TRIANGLES, 0, 36 * occludeeCount);
-
-        glDepthMask(true);
-        glColorMask(true, true, true, true);
-        glDisable(GL_BLEND);
+        int groupCount = modelBufferSize / 64 + ((modelBufferSize & 63) == 0 ? 0 : 1);
+        glDispatchCompute(groupCount, 1, 1);
+        glMemoryBarrier(GL_ALL_BARRIER_BITS);
     }
 
     @MainThread
-    private IntBuffer intoDirectBuffer(IntArrayList list) {
-        if (directBuffer.capacity() < list.size())
-            directBuffer = BufferUtils.createIntBuffer(Math.max(directBuffer.capacity() * 2, list.size()));
-        return directBuffer.clear().put(list.getData(), 0, list.size()).limit(list.size()).flip();
+    private IntBuffer intoDirectBuffer(IntArrayList data) {
+        if (directIntBuffer.capacity() < data.size())
+            directIntBuffer = BufferUtils.createIntBuffer(Math.max(directIntBuffer.capacity() * 2, data.size()));
+        return directIntBuffer.clear().put(data.getData(), 0, data.size()).limit(data.size()).flip();
     }
 
-
-    private static long getMask(int length, int chunkIndex, int widthMask) {
-        long columnMask = -1L >>> (Long.SIZE - widthMask - 1);
-        long setBits = (1L << length) - 1;
-        int rotation = chunkIndex & widthMask;
-        long rotated = ((setBits << rotation) | (setBits >>> (widthMask + 1 - rotation))) & columnMask;
-        return ~(rotated << (chunkIndex & ~widthMask));
+    @MainThread
+    private LongBuffer intoDirectBuffer(long[] data) {
+        if (directLongBuffer.capacity() < data.length)
+            directLongBuffer = BufferUtils.createLongBuffer(Math.max(directIntBuffer.capacity() * 2, data.length));
+        return directLongBuffer.clear().put(data, 0, data.length).limit(data.length).flip();
     }
 
-
-    private long[] lodVisibilityBits;
-    private final MeshCollector meshCollector;
     private long cameraChunkX, cameraChunkY, cameraChunkZ;
-    private long cameraX, cameraY, cameraZ;
 
+    private int modelBufferSize = 0;
+    private final int modelBuffer, atomicCounterBuffer, visibilityBitsBuffer, lodBorderBitsBuffer;
     private final int opaqueIndirectBuffer, transparentIndirectBuffer, glassIndirectBuffer, shadowIndirectBuffer;
-    private final int occluderBuffer, occludeeBuffer;
 
-    private final int LONGS_PER_LOD_BITS = Game.getWorld().CHUNKS_PER_LOD / Long.SIZE;
+    private final int LONGS_PER_LOD = Game.getWorld().CHUNKS_PER_LOD / Long.SIZE;
 
-    private final long[][] visibilityBits = new long[Game.getWorld().LOD_COUNT][LONGS_PER_LOD_BITS];
-    private final long[] lodStarts = new long[Game.getWorld().LOD_COUNT * 3];
-    private final int[] lodDrawCounts = new int[Game.getWorld().LOD_COUNT * 3];
-    private int opaqueShadowDrawCount, glassShadowDrawCount, glassShadowIndirectOffset;
+    private final MeshCollector meshCollector;
+    private final long[][] visibilityBits = new long[Game.getWorld().LOD_COUNT][LONGS_PER_LOD];
+    private final long[][] lodBorderBits = new long[Game.getWorld().LOD_COUNT][LONGS_PER_LOD];
+    private final long[] modelOrderedVisibilityBits = new long[Game.getWorld().LOD_COUNT * LONGS_PER_LOD];
+    private final long[] modelOrderedLodBorderBits = new long[Game.getWorld().LOD_COUNT * LONGS_PER_LOD];
 
-    private final IntArrayList opaqueCommands = new IntArrayList(INDIRECT_COMMAND_SIZE * 256);
-    private final IntArrayList transparentCommands = new IntArrayList(INDIRECT_COMMAND_SIZE * 128);
-    private final IntArrayList glassCommands = new IntArrayList(INDIRECT_COMMAND_SIZE * 128);
-    private final IntArrayList occludees = new IntArrayList(AABB_INT_SIZE * 256);
-    private final IntArrayList occluders = new IntArrayList(AABB_INT_SIZE * 256);
-    private IntBuffer directBuffer = BufferUtils.createIntBuffer(INDIRECT_COMMAND_SIZE * 256);
-
-    private static final int AABB_INT_SIZE = 4;
-    private static final int INDIRECT_COMMAND_INT_SIZE = INDIRECT_COMMAND_SIZE / Integer.BYTES;
+    private final int[][] modelIndices = new int[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
+    private final long[] reverseModelIndices = new long[Game.getWorld().LOD_COUNT * Game.getWorld().CHUNKS_PER_LOD];
+    private IntBuffer directIntBuffer = BufferUtils.createIntBuffer(INDIRECT_COMMAND_SIZE * 256);
+    private LongBuffer directLongBuffer = BufferUtils.createLongBuffer(Game.getWorld().LOD_COUNT * LONGS_PER_LOD);
 
     public enum OcclusionCullingOptions implements Option, Translatable {
         DISABLED, NORMAL, AGGRESSIVE;
@@ -532,6 +382,58 @@ public final class RenderingOptimizer {
         @Override
         public String translationFileName() {
             return "occlusionCullingModes";
+        }
+    }
+
+    private static class FrustumIntersection {
+        private final float nxX, nxY, nxZ, nxW;
+        private final float pxX, pxY, pxZ, pxW;
+        private final float nyX, nyY, nyZ, nyW;
+        private final float pyX, pyY, pyZ, pyW;
+        private final float nzX, nzY, nzZ, nzW;
+        private final float pzX, pzY, pzZ, pzW;
+
+        public FrustumIntersection(Matrix4f matrix) {
+            nxX = matrix.m03() + matrix.m00();
+            nxY = matrix.m13() + matrix.m10();
+            nxZ = matrix.m23() + matrix.m20();
+            nxW = matrix.m33() + matrix.m30();
+
+            pxX = matrix.m03() - matrix.m00();
+            pxY = matrix.m13() - matrix.m10();
+            pxZ = matrix.m23() - matrix.m20();
+            pxW = matrix.m33() - matrix.m30();
+
+            nyX = matrix.m03() + matrix.m01();
+            nyY = matrix.m13() + matrix.m11();
+            nyZ = matrix.m23() + matrix.m21();
+            nyW = matrix.m33() + matrix.m31();
+
+            pyX = matrix.m03() - matrix.m01();
+            pyY = matrix.m13() - matrix.m11();
+            pyZ = matrix.m23() - matrix.m21();
+            pyW = matrix.m33() - matrix.m31();
+
+
+            nzX = matrix.m03() + matrix.m02();
+            nzY = matrix.m13() + matrix.m12();
+            nzZ = matrix.m23() + matrix.m22();
+            nzW = matrix.m33() + matrix.m32();
+
+            pzX = matrix.m03() - matrix.m02();
+            pzY = matrix.m13() - matrix.m12();
+            pzZ = matrix.m23() - matrix.m22();
+            pzW = matrix.m33() - matrix.m32();
+        }
+
+        @MainThread
+        public void setUniforms(Shader shader) {
+            shader.setUniform("nx", nxX, nxY, nxZ, nxW);
+            shader.setUniform("px", pxX, pxY, pxZ, pxW);
+            shader.setUniform("ny", nyX, nyY, nyZ, nyW);
+            shader.setUniform("py", pyX, pyY, pyZ, pyW);
+            shader.setUniform("nz", nzX, nzY, nzZ, nzW);
+            shader.setUniform("pz", pzX, pzY, pzZ, pzW);
         }
     }
 }
