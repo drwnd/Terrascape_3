@@ -216,7 +216,7 @@ public final class RenderingOptimizer {
     @MainThread
     private void computeLodVisibility(FrustumIntersection frustumIntersection, int lod) {
         lodVisibilityBits = visibilityBits[lod];
-        meshCollector.copyPresentBits(lodVisibilityBits, lod);
+        meshCollector.copyVisibilityBits(lodVisibilityBits, lod);
 
         int width = Game.getWorld().RENDERED_WORLD_WIDTH;
         long chunkX = (cameraChunkX >> lod) - (width >> 1);
