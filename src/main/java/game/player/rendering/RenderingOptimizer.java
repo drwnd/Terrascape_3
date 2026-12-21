@@ -86,7 +86,7 @@ public final class RenderingOptimizer {
         Arrays.fill(modelOrderedLodBorderBits, 0L);
 
         int lodCount = Game.getWorld().LOD_COUNT;
-        for (int lod = 0; lod < lodCount; lod++) meshCollector.copyPresentBits(visibilityBits[lod], lod);
+        for (int lod = 0; lod < lodCount; lod++) meshCollector.copyVisibilityBits(visibilityBits[lod], lod);
         for (int lod = lodCount - 1; lod > 0; lod--) removeLodVisibilityOverlap(lod);
 //        for (int lod = 0; lod < lodCount; lod++) orderBitsInModelOrder(lod);
 
@@ -108,6 +108,9 @@ public final class RenderingOptimizer {
         int lod = model.lod(), chunkIndex = model.chunkIndex();
         modelIndices[lod][chunkIndex] = modelBufferSize;
         reverseModelIndices[modelBufferSize] = (long) lod << Integer.SIZE | chunkIndex;
+        currentChunkCoords[lod][chunkIndex * 3 + 0] = model.chunkX();
+        currentChunkCoords[lod][chunkIndex * 3 + 1] = model.chunkY();
+        currentChunkCoords[lod][chunkIndex * 3 + 2] = model.chunkZ();
         modelBufferSize++;
     }
 
@@ -209,6 +212,7 @@ public final class RenderingOptimizer {
     @MainThread
     private void removeLodVisibilityOverlap(int lod) {
         long[] lodVisibilityBits = visibilityBits[lod];
+        long[] chunkCoords = currentChunkCoords[lod];
 
         for (int bitsIndex = 0; bitsIndex < LONGS_PER_LOD; bitsIndex++) {
             long visibilityBits = lodVisibilityBits[bitsIndex];
@@ -216,11 +220,9 @@ public final class RenderingOptimizer {
                  end = startIndex + Long.SIZE; chunkIndex < end;
                  chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits ^= 1L << chunkIndex)) {
 
-                Model model = meshCollector.getModel(chunkIndex, lod);
-
-                long lodModelX = model.chunkX();
-                long lodModelY = model.chunkY();
-                long lodModelZ = model.chunkZ();
+                long lodModelX = chunkCoords[chunkIndex * 3 + 0];
+                long lodModelY = chunkCoords[chunkIndex * 3 + 1];
+                long lodModelZ = chunkCoords[chunkIndex * 3 + 2];
 
                 if (modelFarEnoughAway(lodModelX, lodModelY, lodModelZ, lod)) {
                     int modelIndex = modelIndices[lod][chunkIndex];
@@ -366,6 +368,7 @@ public final class RenderingOptimizer {
     private final int LONGS_PER_LOD = Game.getWorld().CHUNKS_PER_LOD / Long.SIZE;
 
     private final MeshCollector meshCollector;
+    private final long[][] currentChunkCoords = new long[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD * 3];
     private final long[][] visibilityBits = new long[Game.getWorld().LOD_COUNT][LONGS_PER_LOD];
     private final long[][] lodBorderBits = new long[Game.getWorld().LOD_COUNT][LONGS_PER_LOD];
     private final long[] modelOrderedVisibilityBits = new long[Game.getWorld().LOD_COUNT * LONGS_PER_LOD];

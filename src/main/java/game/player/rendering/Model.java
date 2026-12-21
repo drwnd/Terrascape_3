@@ -30,25 +30,27 @@ public record Model(long totalX, long totalY, long totalZ, int lod, int bufferOr
     }
 
     public boolean isEmpty() {
-        return vertexCounts == null || indices == null;
+        if (vertexCounts == null || indices == null) return true;
+        for (int vertexCount : vertexCounts) if (vertexCount != 0) return false;
+        return true;
     }
 
     public boolean isOpaqueEmpty() {
-        return isEmpty() ||
-                vertexCounts[NORTH] == 0
-                        && vertexCounts[TOP] == 0
-                        && vertexCounts[WEST] == 0
-                        && vertexCounts[SOUTH] == 0
-                        && vertexCounts[BOTTOM] == 0
-                        && vertexCounts[EAST] == 0;
+        return vertexCounts == null
+                || vertexCounts[NORTH] == 0
+                && vertexCounts[TOP] == 0
+                && vertexCounts[WEST] == 0
+                && vertexCounts[SOUTH] == 0
+                && vertexCounts[BOTTOM] == 0
+                && vertexCounts[EAST] == 0;
     }
 
     public boolean isTransparentEmpty() {
-        return isEmpty() || vertexCounts[TRANSPARENT_INDEX] == 0;
+        return vertexCounts == null || vertexCounts[TRANSPARENT_INDEX] == 0;
     }
 
     public boolean isGlassEmpty() {
-        return isEmpty() || vertexCounts[GLASS_INDEX] == 0;
+        return vertexCounts == null || vertexCounts[GLASS_INDEX] == 0;
     }
 
     public void delete() {

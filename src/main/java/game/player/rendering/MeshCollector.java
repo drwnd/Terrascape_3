@@ -51,6 +51,7 @@ public final class MeshCollector {
                 if (getModel(chunkIndex, model.lod()) == model) {
                     setModel(null, chunkIndex, model.lod());
                     setPresent(false, chunkIndex, model.lod());
+                    setVisible(false, chunkIndex, model.lod());
                 }
             }
             toDeleteModels.clear();
@@ -120,8 +121,13 @@ public final class MeshCollector {
     }
 
     @MainThread
-    public void copyPresentBits(long[] destination, int lod) {
-        System.arraycopy(isPresent[lod], 0, destination, 0, isPresent[lod].length);
+    public void copyVisibilityBits(long[] destination, int lod) {
+        System.arraycopy(isVisible[lod], 0, destination, 0, isPresent[lod].length);
+    }
+
+    @MainThread
+    public long[] getVisibilityBits(int lod) {
+        return isVisible[lod];
     }
 
     @MainThread
@@ -131,6 +137,7 @@ public final class MeshCollector {
         setModel(null, chunkIndex, lod);
         setMeshed(false, chunkIndex, lod);
         setPresent(false, chunkIndex, lod);
+        setVisible(false, chunkIndex, lod);
 
         if (model != null) allocator.memFree(model.bufferOrStart());
     }
@@ -146,6 +153,12 @@ public final class MeshCollector {
     }
 
     @MainThread
+    private void setVisible(boolean visible, int chunkIndex, int lod) {
+        if (visible) isVisible[lod][chunkIndex >> 6] |= 1L << chunkIndex;
+        else isPresent[lod][chunkIndex >> 6] &= ~(1L << chunkIndex);
+    }
+
+    @MainThread
     private void upload(Mesh mesh) {
         int chunkIndex = Utils.getChunkIndex(mesh.chunkX(), mesh.chunkY(), mesh.chunkZ());
         deleteMesh(chunkIndex, mesh.lod());
@@ -155,6 +168,7 @@ public final class MeshCollector {
 
         setMeshed(true, chunkIndex, mesh.lod());
         setPresent(true, chunkIndex, mesh.lod());
+        if (!model.isEmpty()) setVisible(true, chunkIndex, mesh.lod());
         Game.getPlayer().getRenderer().getRenderingOptimizer().setModelData(model);
     }
 
@@ -182,5 +196,6 @@ public final class MeshCollector {
     private final Model[][] models = new Model[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
 
     private final long[][] isPresent = new long[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD / Long.SIZE];
+    private final long[][] isVisible = new long[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD / Long.SIZE];
     private final AtomicLongArray[] isMeshed = getMeshedArray();
 }
