@@ -128,7 +128,7 @@ public final class MeshGenerator {
     }
 
     private boolean hasOpaqueMesh() {
-        for (IntArrayList verticesList : verticesLists) if (!verticesList.isEmpty()) return true;
+        for (int side = 0; side < SIDES_INDEX; side++) if (!verticesLists[side].isEmpty()) return true;
         return false;
     }
 

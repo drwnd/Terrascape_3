@@ -30,9 +30,7 @@ public record Model(long totalX, long totalY, long totalZ, int lod, int bufferOr
     }
 
     public boolean isEmpty() {
-        if (vertexCounts == null || indices == null) return true;
-        for (int vertexCount : vertexCounts) if (vertexCount != 0) return false;
-        return true;
+        return isOpaqueEmpty() && isTransparentEmpty() && isGlassEmpty();
     }
 
     public boolean isOpaqueEmpty() {
