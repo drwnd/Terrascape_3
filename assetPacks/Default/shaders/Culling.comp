@@ -80,19 +80,19 @@ bool testAABB(float minX, float minY, float minZ, float maxX, float maxY, float 
     pz.x * (pz.x < 0 ? minX : maxX) + pz.y * (pz.y < 0 ? minY : maxY) + pz.z * (pz.z < 0 ? minZ : maxZ) >= -pz.w;
 }
 
-void addOpaque(uint lod, int first, int count) {
+void addOpaque(int lod, int first, int count) {
     if (count == 0) return;
     uint index = atomicCounterIncrement(opaqueCounters[lod]);
     opaqueCommands[lod * chunksPerLod * 7 + index] = IndirectCommand(count, 1, first, 0);
 }
 
-void addTransparent(uint lod, int first, int count) {
+void addTransparent(int lod, int first, int count) {
     if (count == 0) return;
     uint index = atomicCounterIncrement(transparentCounters[lod]);
     transparentCommands[lod * chunksPerLod + index] = IndirectCommand(count, 1, first, 0);
 }
 
-void addGlass(uint lod, int first, int count) {
+void addGlass(int lod, int first, int count) {
     if (count == 0) return;
     uint index = atomicCounterIncrement(glassCounters[lod]);
     glassCommands[lod * chunksPerLod + index] = IndirectCommand(count, 1, first, 0);
@@ -101,9 +101,8 @@ void addGlass(uint lod, int first, int count) {
 void main() {
     uint modelIndex = gl_GlobalInvocationID.x;
     if (modelIndex >= modelBufferSize) return;
-        if ((visibilityBits[modelIndex >> 5] & (1 << (modelIndex & 31))) == 0) return;
+    if ((visibilityBits[modelIndex >> 5] & (1 << (modelIndex & 31))) == 0) return;
 
-    bool isLodBorder = (lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0;
     Model model = models[modelIndex];
 
     int lod = model.chunkX_lod & CHUNK_SIZE_MASK;
@@ -136,7 +135,7 @@ void main() {
     if ((cameraChunkPosition.z >> lod) <= chunkZ) addOpaque(lod, indices[SOUTH], model.vertexCounts[SOUTH]);
     if ((cameraChunkPosition.y >> lod) <= chunkY) addOpaque(lod, indices[BOTTOM], model.vertexCounts[BOTTOM]);
     if ((cameraChunkPosition.x >> lod) <= chunkX) addOpaque(lod, indices[EAST], model.vertexCounts[EAST]);
-    if (isLodBorder) addOpaque(lod, indices[SIDES], model.vertexCounts[SIDES]);
+    if ((lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0) addOpaque(lod, indices[SIDES], model.vertexCounts[SIDES]);
 
     addTransparent(lod, indices[TRANSPARENT_INDEX], model.vertexCounts[TRANSPARENT_INDEX]);
     addGlass(lod, indices[GLASS_INDEX], model.vertexCounts[GLASS_INDEX]);

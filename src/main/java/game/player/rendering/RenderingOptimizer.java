@@ -87,6 +87,7 @@ public final class RenderingOptimizer {
         int lodCount = Game.getWorld().LOD_COUNT;
         for (int lod = 0; lod < lodCount; lod++) meshCollector.copyVisibilityBits(visibilityBits[lod], lod);
         for (int lod = lodCount - 1; lod > 0; lod--) removeLodVisibilityOverlap(lod);
+        for (int lod = 1; lod < lodCount; lod++) computeLodBorderBits(lod);
 
         glNamedBufferSubData(visibilityBitsBuffer, 0, intoDirectBuffer(modelOrderedVisibilityBits));
         glNamedBufferSubData(lodBorderBitsBuffer, 0, intoDirectBuffer(modelOrderedLodBorderBits));
@@ -223,7 +224,8 @@ public final class RenderingOptimizer {
                 long chunkZ = chunkCoords[chunkIndex * 3 + 2];
 
                 if (modelFarEnoughAway(chunkX, chunkY, chunkZ, lod)) {
-                    setModelOrderedBits(chunkX, chunkY, chunkZ, lod, chunkIndex);
+                    int modelIndex = modelIndices[lod][chunkIndex];
+                    modelOrderedVisibilityBits[modelIndex >> 6] |= 1L << modelIndex;
                     continue;
                 }
 
@@ -233,7 +235,8 @@ public final class RenderingOptimizer {
                 if (modelCubePresent(nextLodX, nextLodY, nextLodZ, lod - 1)) lodVisibilityBits[bitsIndex] &= ~(1L << chunkIndex);
                 else {
                     clearModelCubeVisibility(nextLodX, nextLodY, nextLodZ, lod - 1);
-                    setModelOrderedBits(chunkX, chunkY, chunkZ, lod, chunkIndex);
+                    int modelIndex = modelIndices[lod][chunkIndex];
+                    modelOrderedVisibilityBits[modelIndex >> 6] |= 1L << modelIndex;
                 }
             }
         }
@@ -252,14 +255,6 @@ public final class RenderingOptimizer {
                 modelOrderedVisibilityBits[modelIndex >> 6] |= 1L << modelIndex;
             }
         }
-    }
-
-    @MainThread
-    private void setModelOrderedBits(long chunkX, long chunkY, long chunkZ, int lod, int chunkIndex) {
-        int modelIndex = modelIndices[lod][chunkIndex];
-        modelOrderedVisibilityBits[modelIndex >> 6] |= 1L << modelIndex;
-        if (!isLodBorderChunk(chunkX, chunkY, chunkZ, lod)) return;
-        modelOrderedLodBorderBits[modelIndex >> 6] |= 1L << modelIndex;
     }
 
     @MainThread
@@ -282,6 +277,28 @@ public final class RenderingOptimizer {
                 && meshCollector.isModelPresent(lodModelX + 1, lodModelY, lodModelZ + 1, lod)
                 && meshCollector.isModelPresent(lodModelX + 1, lodModelY + 1, lodModelZ, lod)
                 && meshCollector.isModelPresent(lodModelX + 1, lodModelY + 1, lodModelZ + 1, lod);
+    }
+
+    @MainThread
+    private void computeLodBorderBits(int lod) {
+        long[] lodVisibilityBits = visibilityBits[lod];
+        long[] chunkCoords = currentChunkCoords[lod];
+
+        for (int bitsIndex = 0; bitsIndex < LONGS_PER_LOD; bitsIndex++) {
+            long visibilityBits = lodVisibilityBits[bitsIndex];
+            for (int startIndex = bitsIndex << 6, chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits),
+                 end = startIndex + Long.SIZE; chunkIndex < end;
+                 chunkIndex = startIndex + Long.numberOfTrailingZeros(visibilityBits ^= 1L << chunkIndex)) {
+
+                long chunkX = chunkCoords[chunkIndex * 3 + 0];
+                long chunkY = chunkCoords[chunkIndex * 3 + 1];
+                long chunkZ = chunkCoords[chunkIndex * 3 + 2];
+
+                if (!isLodBorderChunk(chunkX, chunkY, chunkZ, lod)) continue;
+                int modelIndex = modelIndices[lod][chunkIndex];
+                modelOrderedLodBorderBits[modelIndex >> 6] |= 1L << modelIndex;
+            }
+        }
     }
 
     @MainThread
