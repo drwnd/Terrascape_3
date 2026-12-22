@@ -117,6 +117,7 @@ public final class MeshCollector {
 
             for (int index = 0; index < isMeshed[lod].length(); index++) isMeshed[lod].setPlain(index, 0L);
             Arrays.fill(isPresent[lod], 0L);
+            Arrays.fill(isVisible[lod], 0L);
         }
     }
 

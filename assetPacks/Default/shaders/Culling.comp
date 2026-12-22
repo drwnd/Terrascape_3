@@ -43,21 +43,27 @@ layout (std430, binding = 2) restrict writeonly buffer waterIndirectBuffer {
 layout (std430, binding = 3) restrict writeonly buffer glassIndirectBuffer {
     IndirectCommand[] glassCommands;
 };
-layout (std430, binding = 4) restrict readonly buffer visibilityBuffer {
-    int[] visibilityBits;
+layout (std430, binding = 4) restrict writeonly buffer opaqueShadowIndirectBuffer {
+    IndirectCommand[] opaqueShadowCommands;
 };
-layout (std430, binding = 5) restrict readonly buffer lodBorderBuffer {
-    int[] lodBorderBits;
+layout (std430, binding = 5) restrict writeonly buffer glassShadowIndirectBuffer {
+    IndirectCommand[] glassShadowCommands;
 };
-layout (binding = 6, offset = 0) uniform atomic_uint opaqueCounters[20];
-layout (binding = 6, offset = 80) uniform atomic_uint transparentCounters[20];
-layout (binding = 6, offset = 160) uniform atomic_uint glassCounters[20];
-
+layout (std430, binding = 6) restrict readonly buffer visibilityBuffer {
+    int[] visibilityAndLodBorderBits;
+};
+layout (binding = 7, offset = 0) uniform atomic_uint opaqueCounters[20];
+layout (binding = 7, offset = 80) uniform atomic_uint transparentCounters[20];
+layout (binding = 7, offset = 160) uniform atomic_uint glassCounters[20];
+layout (binding = 7, offset = 240) uniform atomic_uint opaqueShadowCount;
+layout (binding = 7, offset = 244) uniform atomic_uint glassShadowCount;
 
 uniform ivec3 cameraChunkPosition;
 uniform ivec3 iCameraPosition;
 uniform int modelBufferSize;
 uniform int chunksPerLod;
+uniform int shadowLod;
+uniform vec3 sunDirection;
 
 uniform vec4 nx;
 uniform vec4 px;
@@ -72,7 +78,8 @@ bool testAABB(float minX, float minY, float minZ, float maxX, float maxY, float 
 * This is an implementation of the "2.4 Basic intersection test" of the mentioned site.
 * It does not distinguish between partially inside and fully inside, though, so the test with the 'p' vertex is omitted.
 */
-    return nx.x * (nx.x < 0 ? minX : maxX) + nx.y * (nx.y < 0 ? minY : maxY) + nx.z * (nx.z < 0 ? minZ : maxZ) >= -nx.w &&
+    return
+    nx.x * (nx.x < 0 ? minX : maxX) + nx.y * (nx.y < 0 ? minY : maxY) + nx.z * (nx.z < 0 ? minZ : maxZ) >= -nx.w &&
     px.x * (px.x < 0 ? minX : maxX) + px.y * (px.y < 0 ? minY : maxY) + px.z * (px.z < 0 ? minZ : maxZ) >= -px.w &&
     ny.x * (ny.x < 0 ? minX : maxX) + ny.y * (ny.y < 0 ? minY : maxY) + ny.z * (ny.z < 0 ? minZ : maxZ) >= -ny.w &&
     py.x * (py.x < 0 ? minX : maxX) + py.y * (py.y < 0 ? minY : maxY) + py.z * (py.z < 0 ? minZ : maxZ) >= -py.w &&
@@ -98,10 +105,23 @@ void addGlass(int lod, int first, int count) {
     glassCommands[lod * chunksPerLod + index] = IndirectCommand(count, 1, first, 0);
 }
 
+void addOpaqueShadow(int first, int count) {
+    if (count == 0) return;
+    uint index = atomicCounterIncrement(opaqueShadowCount);
+    opaqueShadowCommands[index] = IndirectCommand(count, 1, first, 0);
+}
+
+void addGlassShadow(int first, int count) {
+    if (count == 0) return;
+    uint index = atomicCounterIncrement(glassShadowCount);
+    glassShadowCommands[index] = IndirectCommand(count, 1, first, 0);
+}
+
 void main() {
     uint modelIndex = gl_GlobalInvocationID.x;
     if (modelIndex >= modelBufferSize) return;
-    if ((visibilityBits[modelIndex >> 5] & (1 << (modelIndex & 31))) == 0) return;
+    int bits = visibilityAndLodBorderBits[modelIndex >> 4];
+    if ((bits & (1 << 2 * (modelIndex & 15))) == 0) return;
 
     Model model = models[modelIndex];
 
@@ -116,27 +136,39 @@ void main() {
     (chunkZ << CHUNK_SIZE_BITS | (model.AABBZs & OCCLUDEE_MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod);
 
     ivec3 iMaxPosition = ivec3(
-    (chunkX << CHUNK_SIZE_BITS | (model.AABBXs & OCCLUDEE_MAX_XYZ_MASK)) << lod,
-    (chunkY << CHUNK_SIZE_BITS | (model.AABBYs & OCCLUDEE_MAX_XYZ_MASK)) << lod,
-    (chunkZ << CHUNK_SIZE_BITS | (model.AABBZs & OCCLUDEE_MAX_XYZ_MASK)) << lod);
+    ((chunkX << CHUNK_SIZE_BITS | (model.AABBXs & OCCLUDEE_MAX_XYZ_MASK)) + 1) << lod,
+    ((chunkY << CHUNK_SIZE_BITS | (model.AABBYs & OCCLUDEE_MAX_XYZ_MASK)) + 1) << lod,
+    ((chunkZ << CHUNK_SIZE_BITS | (model.AABBZs & OCCLUDEE_MAX_XYZ_MASK)) + 1) << lod);
 
     vec3 minPosition = vec3(iMinPosition - iCameraPosition);
     vec3 maxPosition = vec3(iMaxPosition - iCameraPosition);
 
-    if (!testAABB(minPosition.x, minPosition.y, minPosition.z, maxPosition.x, maxPosition.y, maxPosition.z)) return;
+    int northIndex = model.first;
+    int topIndex = northIndex + model.vertexCounts[NORTH];
+    int westIndex = topIndex + model.vertexCounts[TOP];
+    int southIndex = westIndex + model.vertexCounts[WEST];
+    int bottomIndex = southIndex + model.vertexCounts[SOUTH];
+    int eastIndex = bottomIndex + model.vertexCounts[BOTTOM];
+    int sidesIndex = eastIndex + model.vertexCounts[EAST];
+    int transparentIndex = sidesIndex + model.vertexCounts[SIDES];
+    int glassIndex = transparentIndex + model.vertexCounts[TRANSPARENT_INDEX];
 
-    int indices[9];
-    indices[0] = model.first;
-    for (int index = 1; index < 9; index++) indices[index] = indices[index - 1] + model.vertexCounts[index - 1];
+    if (testAABB(minPosition.x, minPosition.y, minPosition.z, maxPosition.x, maxPosition.y, maxPosition.z)) {
+        if ((cameraChunkPosition.z >> lod) >= chunkZ) addOpaque(lod, northIndex, model.vertexCounts[NORTH]);
+        if ((cameraChunkPosition.y >> lod) >= chunkY) addOpaque(lod, topIndex, model.vertexCounts[TOP]);
+        if ((cameraChunkPosition.x >> lod) >= chunkX) addOpaque(lod, westIndex, model.vertexCounts[WEST]);
+        if ((cameraChunkPosition.z >> lod) <= chunkZ) addOpaque(lod, southIndex, model.vertexCounts[SOUTH]);
+        if ((cameraChunkPosition.y >> lod) <= chunkY) addOpaque(lod, bottomIndex, model.vertexCounts[BOTTOM]);
+        if ((cameraChunkPosition.x >> lod) <= chunkX) addOpaque(lod, eastIndex, model.vertexCounts[EAST]);
+        if ((bits & (2 << 2 * (modelIndex & 15))) != 0) addOpaque(lod, sidesIndex, model.vertexCounts[SIDES]);
 
-    if ((cameraChunkPosition.z >> lod) >= chunkZ) addOpaque(lod, indices[NORTH], model.vertexCounts[NORTH]);
-    if ((cameraChunkPosition.y >> lod) >= chunkY) addOpaque(lod, indices[TOP], model.vertexCounts[TOP]);
-    if ((cameraChunkPosition.x >> lod) >= chunkX) addOpaque(lod, indices[WEST], model.vertexCounts[WEST]);
-    if ((cameraChunkPosition.z >> lod) <= chunkZ) addOpaque(lod, indices[SOUTH], model.vertexCounts[SOUTH]);
-    if ((cameraChunkPosition.y >> lod) <= chunkY) addOpaque(lod, indices[BOTTOM], model.vertexCounts[BOTTOM]);
-    if ((cameraChunkPosition.x >> lod) <= chunkX) addOpaque(lod, indices[EAST], model.vertexCounts[EAST]);
-    if ((lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0) addOpaque(lod, indices[SIDES], model.vertexCounts[SIDES]);
-
-    addTransparent(lod, indices[TRANSPARENT_INDEX], model.vertexCounts[TRANSPARENT_INDEX]);
-    addGlass(lod, indices[GLASS_INDEX], model.vertexCounts[GLASS_INDEX]);
+        addTransparent(lod, transparentIndex, model.vertexCounts[TRANSPARENT_INDEX]);
+        addGlass(lod, glassIndex, model.vertexCounts[GLASS_INDEX]);
+    }
+    if (lod == shadowLod) {
+        addOpaqueShadow(sunDirection.x < 0.0F ? westIndex : eastIndex, model.vertexCounts[sunDirection.x < 0.0F ? WEST : EAST]);
+        addOpaqueShadow(sunDirection.y < 0.0F ? topIndex : bottomIndex, model.vertexCounts[sunDirection.y < 0.0F ? TOP : BOTTOM]);
+        addOpaqueShadow(sunDirection.z < 0.0F ? northIndex : southIndex, model.vertexCounts[sunDirection.z < 0.0F ? NORTH : SOUTH]);
+        addGlassShadow(glassIndex, model.vertexCounts[GLASS_INDEX]);
+    }
 }
