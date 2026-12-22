@@ -127,7 +127,7 @@ public final class MeshCollector {
     }
 
     @MainThread
-    private void deleteMesh(int chunkIndex, int lod) {
+    private Model deleteModel(int chunkIndex, int lod) {
         Model model = getModel(chunkIndex, lod);
 
         setModel(null, chunkIndex, lod);
@@ -136,6 +136,7 @@ public final class MeshCollector {
         setVisible(false, chunkIndex, lod);
 
         if (model != null) allocator.memFree(model.bufferOrStart());
+        return model;
     }
 
     private void setModel(Model model, int index, int lod) {
@@ -157,7 +158,7 @@ public final class MeshCollector {
     @MainThread
     private void upload(Mesh mesh) {
         int chunkIndex = Utils.getChunkIndex(mesh.chunkX(), mesh.chunkY(), mesh.chunkZ());
-        deleteMesh(chunkIndex, mesh.lod());
+        Model oldModel = deleteModel(chunkIndex, mesh.lod());
 
         Model model = loadModel(mesh);
         setModel(model, chunkIndex, mesh.lod());
@@ -165,7 +166,7 @@ public final class MeshCollector {
         setMeshed(true, chunkIndex, mesh.lod());
         setPresent(true, chunkIndex, mesh.lod());
         if (!model.isEmpty()) setVisible(true, chunkIndex, mesh.lod());
-        Game.getPlayer().getRenderer().getRenderingOptimizer().setModelData(model);
+        Game.getPlayer().getRenderer().getRenderingOptimizer().setModelData(model, oldModel);
     }
 
     @MainThread
