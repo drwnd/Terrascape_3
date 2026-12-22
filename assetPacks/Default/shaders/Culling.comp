@@ -43,27 +43,20 @@ layout (std430, binding = 2) restrict writeonly buffer waterIndirectBuffer {
 layout (std430, binding = 3) restrict writeonly buffer glassIndirectBuffer {
     IndirectCommand[] glassCommands;
 };
-layout (std430, binding = 4) restrict writeonly buffer opaqueShadowIndirectBuffer {
-    IndirectCommand[] opaqueShadowCommands;
+layout (std430, binding = 4) restrict readonly buffer visibilityBuffer {
+    int[] visibilityBits;
 };
-layout (std430, binding = 5) restrict writeonly buffer glassShadowIndirectBuffer {
-    IndirectCommand[] glassShadowCommands;
+layout (std430, binding = 5) restrict readonly buffer lodBorderBuffer {
+    int[] lodBorderBits;
 };
-layout (std430, binding = 6) restrict readonly buffer visibilityBuffer {
-    int[] visibilityAndLodBorderBits;
-};
-layout (binding = 7, offset = 0) uniform atomic_uint opaqueCounters[20];
-layout (binding = 7, offset = 80) uniform atomic_uint transparentCounters[20];
-layout (binding = 7, offset = 160) uniform atomic_uint glassCounters[20];
-layout (binding = 7, offset = 240) uniform atomic_uint opaqueShadowCount;
-layout (binding = 7, offset = 244) uniform atomic_uint glassShadowCount;
+layout (binding = 6, offset = 0) uniform atomic_uint opaqueCounters[20];
+layout (binding = 6, offset = 80) uniform atomic_uint transparentCounters[20];
+layout (binding = 6, offset = 160) uniform atomic_uint glassCounters[20];
 
 uniform ivec3 cameraChunkPosition;
 uniform ivec3 iCameraPosition;
 uniform int modelBufferSize;
 uniform int chunksPerLod;
-uniform int shadowLod;
-uniform vec3 sunDirection;
 
 uniform vec4 nx;
 uniform vec4 px;
@@ -105,23 +98,10 @@ void addGlass(int lod, int first, int count) {
     glassCommands[lod * chunksPerLod + index] = IndirectCommand(count, 1, first, 0);
 }
 
-void addOpaqueShadow(int first, int count) {
-    if (count == 0) return;
-    uint index = atomicCounterIncrement(opaqueShadowCount);
-    opaqueShadowCommands[index] = IndirectCommand(count, 1, first, 0);
-}
-
-void addGlassShadow(int first, int count) {
-    if (count == 0) return;
-    uint index = atomicCounterIncrement(glassShadowCount);
-    glassShadowCommands[index] = IndirectCommand(count, 1, first, 0);
-}
-
 void main() {
     uint modelIndex = gl_GlobalInvocationID.x;
     if (modelIndex >= modelBufferSize) return;
-    int bits = visibilityAndLodBorderBits[modelIndex >> 4];
-    if ((bits & (1 << 2 * (modelIndex & 15))) == 0) return;
+    if ((visibilityBits[modelIndex >> 5] & (1 << (modelIndex & 31))) == 0) return;
 
     Model model = models[modelIndex];
 
@@ -160,15 +140,9 @@ void main() {
         if ((cameraChunkPosition.z >> lod) <= chunkZ) addOpaque(lod, southIndex, model.vertexCounts[SOUTH]);
         if ((cameraChunkPosition.y >> lod) <= chunkY) addOpaque(lod, bottomIndex, model.vertexCounts[BOTTOM]);
         if ((cameraChunkPosition.x >> lod) <= chunkX) addOpaque(lod, eastIndex, model.vertexCounts[EAST]);
-        if ((bits & (2 << 2 * (modelIndex & 15))) != 0) addOpaque(lod, sidesIndex, model.vertexCounts[SIDES]);
+        if ((lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0) addOpaque(lod, sidesIndex, model.vertexCounts[SIDES]);
 
         addTransparent(lod, transparentIndex, model.vertexCounts[TRANSPARENT_INDEX]);
         addGlass(lod, glassIndex, model.vertexCounts[GLASS_INDEX]);
-    }
-    if (lod == shadowLod) {
-        addOpaqueShadow(sunDirection.x < 0.0F ? westIndex : eastIndex, model.vertexCounts[sunDirection.x < 0.0F ? WEST : EAST]);
-        addOpaqueShadow(sunDirection.y < 0.0F ? topIndex : bottomIndex, model.vertexCounts[sunDirection.y < 0.0F ? TOP : BOTTOM]);
-        addOpaqueShadow(sunDirection.z < 0.0F ? northIndex : southIndex, model.vertexCounts[sunDirection.z < 0.0F ? NORTH : SOUTH]);
-        addGlassShadow(glassIndex, model.vertexCounts[GLASS_INDEX]);
     }
 }

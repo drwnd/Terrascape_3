@@ -23,7 +23,8 @@ public enum Shaders implements ShaderIdentifier {
     MODEL,
     MODEL_SHADOW,
     TEXTURE_LAYER,
-    CULLING;
+    CULLING,
+    SHADOW_MAPPING;
 
     @Override
     @MainThread

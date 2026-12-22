@@ -213,21 +213,13 @@ public final class Renderer extends Renderable {
         Position cameraPosition = player.getCamera().getPosition();
         Matrix4f projectionViewMatrix = Transformation.getProjectionViewMatrix(camera, cameraPosition);
 
-        int shadowLod;
-        Vector3f sunDirection = new Vector3f();
-        if (ToggleSettings.USE_SHADOW_MAPPING.value()) {
-            currentShadowIndex = (currentShadowIndex + 1) % shadowFramebuffers.length;
-            shadowLod = SHADOW_LOD + currentShadowIndex;
-            sunDirection.set(Transformation.getSunDirection(renderTime).mul(-4096));
-        } else shadowLod = -1;
-
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         if (ToggleSettings.CULLING_COMPUTATION.value()) {
             if (OptionSettings.OCCLUSION_CULLING.value() == RenderingOptimizer.OcclusionCullingOptions.AGGRESSIVE)
-                renderingOptimizer.computeVisibility(player, lastCameraPosition, lastProjectionViewMatrix, sunDirection, shadowLod);
-            else renderingOptimizer.computeVisibility(player, cameraPosition, projectionViewMatrix, sunDirection, shadowLod);
-            if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition, sunDirection, shadowLod);
+                renderingOptimizer.computeVisibility(player, lastCameraPosition, lastProjectionViewMatrix);
+            else renderingOptimizer.computeVisibility(player, cameraPosition, projectionViewMatrix);
         }
+        if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition);
 
         lastProjectionViewMatrix = projectionViewMatrix;
         lastCameraPosition = cameraPosition;
@@ -371,8 +363,11 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private void computeShadowMap(Position cameraPosition, Vector3f sunDirection, int shadowLod) {
+    private void computeShadowMap(Position cameraPosition) {
+        currentShadowIndex = (currentShadowIndex + 1) % shadowFramebuffers.length;
         shadowSnapshotPositions[currentShadowIndex] = cameraPosition;
+        int shadowLod = SHADOW_LOD + currentShadowIndex;
+        Vector3f sunDirection = Transformation.getSunDirection(renderTime).mul(-4096);
         for (int cascade = 0; cascade < sunMatrices.length; cascade++)
             Transformation.updateSunMatrix(sunMatrices[cascade], shadowSnapshotPositions[cascade], cameraPosition, renderTime, cascade);
         if (shadowLod >= Game.getWorld().LOD_COUNT) return;
@@ -390,6 +385,7 @@ public final class Renderer extends Renderable {
         glEnable(GL_CULL_FACE);
         glDisable(GL_BLEND);
 
+        renderingOptimizer.computeShadowMappingCommands(shadowLod, sunDirection);
         {
             Shader shader = AssetManager.get(Shaders.CHUNK_SHADOW);
             shader.bind();
