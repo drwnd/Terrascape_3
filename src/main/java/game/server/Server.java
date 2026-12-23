@@ -60,8 +60,9 @@ public final class Server implements CrashCallback {
     @Override
     @MainThread
     public CrashAction notify(Exception exception) {
-        if (CoreOptionSettings.LOG_MESSAGES.value() != LogMessages.NONE) sendServerMessage(exception.toString(), ColorOption.RED);
-        return CrashAction.PRINT;
+        Debug.err(exception);
+        Game.cleanUp();
+        return CrashAction.PRINT_AND_CLOSE;
     }
 
     @MainThread
