@@ -439,7 +439,7 @@ public final class RenderingOptimizer {
         }
     }
 
-    private static class FrustumIntersection {
+    private static final class FrustumIntersection {
         private final float nxX, nxY, nxZ, nxW;
         private final float pxX, pxY, pxZ, pxW;
         private final float nyX, nyY, nyZ, nyW;

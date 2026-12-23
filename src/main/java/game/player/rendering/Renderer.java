@@ -223,8 +223,8 @@ public final class Renderer extends Renderable {
                     || ToggleSettings.RENDER_OCCLUDERS.value()
                     || ToggleSettings.RENDER_OCCLUDEES.value();
             if (shouldComputeAABBs) renderingOptimizer.computeAABBs();
+            if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition);
         }
-        if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition);
 
         lastProjectionViewMatrix = projectionViewMatrix;
         lastCameraPosition = cameraPosition;
