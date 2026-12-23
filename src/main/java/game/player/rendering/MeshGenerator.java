@@ -35,6 +35,9 @@ public final class MeshGenerator {
         if (chunk.isAir()) return new Mesh(chunk.X, chunk.Y, chunk.Z, chunk.LOD);
 
         AABB occluder = chunk.getMaterials().getOccluder();
+        occluder.maxX--;
+        occluder.maxY--;
+        occluder.maxZ--;
         chunk.generateToMeshFacesMaps(toMeshFacesMaps, materials, adjacentChunkLayers, neighbors);
 
         startX = (int) chunk.X << CHUNK_SIZE_BITS;

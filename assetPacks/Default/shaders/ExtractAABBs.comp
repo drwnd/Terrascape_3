@@ -1,0 +1,79 @@
+#version 460 core
+
+layout (local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct AABB {
+    int x, y, z;
+    int packedSize;
+};
+
+struct Model {
+    int chunkX_lod, chunkY, chunkZ;
+    int AABBXs, AABBYs, AABBZs;
+    int first;
+    int vertexCounts[9];
+};
+
+const int CHUNK_SIZE_BITS = 6;
+const int CHUNK_SIZE_MASK = (1 << CHUNK_SIZE_BITS) - 1;
+const int MAX_XYZ_MASK = CHUNK_SIZE_MASK;
+const int MIN_XYZ_MASK = CHUNK_SIZE_MASK << CHUNK_SIZE_BITS;
+const int OCCLUDEE_SHIFT = 0;
+const int OCCLUDER_SHIFT = CHUNK_SIZE_BITS * 2;
+
+layout (std430, binding = 0) restrict readonly buffer modelBuffer {
+    Model[] models;
+};
+layout (std430, binding = 1) restrict writeonly buffer occluderBuffer {
+    AABB[] occluders;
+};
+layout (std430, binding = 2) restrict writeonly buffer occludeeBuffer {
+    AABB[] occludees;
+};
+layout (binding = 3, offset = 0) uniform atomic_uint occluderCount;
+layout (binding = 3, offset = 16) uniform atomic_uint occludeeCount;
+
+uniform int modelBufferSize;
+
+AABB extract(int xs, int ys, int zs, ivec3 total, int lod) {
+    int maxX = (xs & MAX_XYZ_MASK) + 1;
+    int maxY = (ys & MAX_XYZ_MASK) + 1;
+    int maxZ = (zs & MAX_XYZ_MASK) + 1;
+    int minX = (xs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS;
+    int minY = (ys & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS;
+    int minZ = (zs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS;
+
+    return AABB(
+    total.x + (minX << lod),
+    total.y + (minY << lod),
+    total.z + (minZ << lod),
+    lod << 21 | max(0, maxX - minX) << 14 | max(0, maxY - minY) << 7 | max(0, maxZ - minZ)
+    );
+}
+
+void main() {
+    uint modelIndex = gl_GlobalInvocationID.x;
+    if (modelIndex >= modelBufferSize) return;
+
+    Model model = models[modelIndex];
+
+    int lod = model.chunkX_lod & CHUNK_SIZE_MASK;
+    int chunkX = (model.chunkX_lod & ~CHUNK_SIZE_MASK) >> CHUNK_SIZE_BITS;
+    int chunkY = (model.chunkY) >> CHUNK_SIZE_BITS;
+    int chunkZ = (model.chunkZ) >> CHUNK_SIZE_BITS;
+
+    ivec3 total = ivec3(
+    chunkX << CHUNK_SIZE_BITS + lod,
+    chunkY << CHUNK_SIZE_BITS + lod,
+    chunkZ << CHUNK_SIZE_BITS + lod
+    );
+
+    AABB occludee = extract(model.AABBXs >> OCCLUDEE_SHIFT, model.AABBYs >> OCCLUDEE_SHIFT, model.AABBZs >> OCCLUDEE_SHIFT, total, lod);
+    AABB occluder = extract(model.AABBXs >> OCCLUDER_SHIFT, model.AABBYs >> OCCLUDER_SHIFT, model.AABBZs >> OCCLUDER_SHIFT, total, lod);
+
+    uint occluderIndex = atomicCounterAdd(occluderCount, 36);
+    uint occludeeIndex = atomicCounterAdd(occludeeCount, 36);
+
+    occluders[occluderIndex / 36] = occluder;
+    occludees[occludeeIndex / 36] = occludee;
+}

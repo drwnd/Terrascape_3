@@ -13,7 +13,8 @@ public enum Shaders implements ShaderIdentifier {
     SSAO,
     OPAQUE_PARTICLE,
     GLASS_PARTICLE,
-    AABB_INDICATOR,
+    AABB_INDICATOR_DEBUG,
+    AABB_INDICATOR_SINGLE,
     AABB,
     OCCLUSION_CULLING,
     CHUNK_SHADOW,
@@ -24,7 +25,8 @@ public enum Shaders implements ShaderIdentifier {
     MODEL_SHADOW,
     TEXTURE_LAYER,
     CULLING,
-    SHADOW_MAPPING;
+    SHADOW_MAPPING,
+    EXTRACT_AABBS;
 
     @Override
     @MainThread

@@ -218,6 +218,11 @@ public final class Renderer extends Renderable {
             if (OptionSettings.OCCLUSION_CULLING.value() == RenderingOptimizer.OcclusionCullingOptions.AGGRESSIVE)
                 renderingOptimizer.computeVisibility(player, lastCameraPosition, lastProjectionViewMatrix);
             else renderingOptimizer.computeVisibility(player, cameraPosition, projectionViewMatrix);
+
+            boolean shouldComputeAABBs = OptionSettings.OCCLUSION_CULLING.value() != RenderingOptimizer.OcclusionCullingOptions.DISABLED
+                    || ToggleSettings.RENDER_OCCLUDERS.value()
+                    || ToggleSettings.RENDER_OCCLUDEES.value();
+            if (shouldComputeAABBs) renderingOptimizer.computeAABBs();
         }
         if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition);
 
@@ -807,7 +812,7 @@ public final class Renderer extends Renderable {
             renderHologram(cameraPosition, projectionViewMatrix, minPosition, new Matrix4f(), new int[]{NORTH, TOP, WEST, SOUTH, BOTTOM, EAST}, material,
                     shapePlaceable.getLengthX(), shapePlaceable.getLengthY(), shapePlaceable.getLengthZ(), countX, countY, countZ);
         } else {
-            Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
+            Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_SINGLE);
             shader.bind();
             shader.setUniform("iCameraPosition",
                     cameraPosition.longX & ~CHUNK_SIZE_MASK,
@@ -908,46 +913,27 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void renderOccluders(Position cameraPositon, Matrix4f projectionViewMatrix) {
-        // TODO
-//        int lod = IntSettings.DEBUG_VISUALIZATION_LOD.value();
-//        if (lod < 0 || lod >= Game.getWorld().LOD_COUNT) return;
-//
-//        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
-//        shader.bind();
-//        setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
-//        MeshCollector meshCollector = player.getMeshCollector();
-//
-//        for (Chunk chunk : Game.getWorld().getLod(lod)) {
-//            if (chunk == null || meshCollector.isIsolated(chunk.X, chunk.Y, chunk.Z, lod)) continue;
-//            if ((renderingOptimizer.getVisibilityBits(lod)[chunk.INDEX >> 6] & 1L << chunk.INDEX) == 0) continue;
-//
-//            AABB occluder = meshCollector.getOccluder(chunk.INDEX, chunk.LOD);
-//            if (occluder == null) continue;
-//            renderVolume(shader, chunk, occluder, lod);
-//        }
+        renderAABBs(cameraPositon, projectionViewMatrix, renderingOptimizer.getOccluderBuffer(), 0);
     }
 
     @MainThread
     private void renderOccludees(Position cameraPositon, Matrix4f projectionViewMatrix) {
-        // TODO
-//        int lod = IntSettings.DEBUG_VISUALIZATION_LOD.value();
-//        if (lod < 0 || lod >= Game.getWorld().LOD_COUNT) return;
-//
-//        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
-//        shader.bind();
-//        setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
-//        MeshCollector meshCollector = player.getMeshCollector();
-//
-//        for (Chunk chunk : Game.getWorld().getLod(lod)) {
-//            if (chunk == null) continue;
-//            if ((renderingOptimizer.getVisibilityBits(lod)[chunk.INDEX >> 6] & 1L << chunk.INDEX) == 0) continue;
-//            Model model = meshCollector.getModel(chunk.INDEX, lod);
-//            if (model == null || model.isEmpty()) continue;
-//
-//            AABB occludee = meshCollector.getOccludee(chunk.INDEX, chunk.LOD);
-//            if (occludee == null) continue;
-//            renderVolume(shader, chunk, occludee, lod);
-//        }
+        renderAABBs(cameraPositon, projectionViewMatrix, renderingOptimizer.getOccludeeBuffer(), RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+    }
+
+    @MainThread
+    private void renderAABBs(Position cameraPositon, Matrix4f projectionViewMatrix, int AABBsBuffer, long indirect) {
+        int lod = IntSettings.DEBUG_VISUALIZATION_LOD.value();
+        if (lod < 0 || lod >= Game.getWorld().LOD_COUNT) return;
+        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_DEBUG);
+        shader.bind();
+        shader.setUniform("targetLod", lod);
+        setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
+
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, AABBsBuffer);
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getAABBIndirectBuffer());
+
+        glDrawArraysIndirect(GL_TRIANGLES, indirect);
     }
 
     @MainThread
@@ -982,7 +968,7 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private static void renderEntityHitboxes(Position cameraPositon, Matrix4f projectionViewMatrix) {
-        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
+        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_SINGLE);
         shader.bind();
         setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
         glEnable(GL_CULL_FACE);
@@ -1001,20 +987,6 @@ public final class Renderer extends Renderable {
                 glDrawArrays(GL_TRIANGLES, 0, 36);
             }
         }
-    }
-
-    @MainThread
-    private static void renderVolume(Shader shader, Chunk chunk, AABB aabb, int lod) {
-        if (aabb.maxX < aabb.minX || aabb.maxY < aabb.minY || aabb.maxZ < aabb.minZ) return;
-
-        long x = chunk.X << CHUNK_SIZE_BITS + lod;
-        long y = chunk.Y << CHUNK_SIZE_BITS + lod;
-        long z = chunk.Z << CHUNK_SIZE_BITS + lod;
-
-        shader.setUniform("minPosition", x + ((long) aabb.minX << lod), y + ((long) aabb.minY << lod), z + ((long) aabb.minZ << lod));
-        shader.setUniform("maxPosition", x + ((long) aabb.maxX << lod), y + ((long) aabb.maxY << lod), z + ((long) aabb.maxZ << lod));
-
-        glDrawArrays(GL_TRIANGLES, 0, 36);
     }
 
     @MainThread

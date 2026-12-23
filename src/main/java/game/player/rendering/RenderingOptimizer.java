@@ -31,6 +31,7 @@ public final class RenderingOptimizer {
     public static final int INDIRECT_COMMAND_SIZE = 16;
     public static final int MODEL_SIZE = 64;
     public static final int MODEL_INT_SIZE = MODEL_SIZE / Integer.BYTES;
+    public static final int AABB_SIZE = 16;
 
     @MainThread
     public RenderingOptimizer(MeshCollector meshCollector) {
@@ -62,8 +63,8 @@ public final class RenderingOptimizer {
         glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * chunksPerLod * MODEL_SIZE, GL_DYNAMIC_DRAW);
 
         atomicCounterBuffer = glGenBuffers();
-        glBindBuffer(GL_SHADER_STORAGE_BUFFER, atomicCounterBuffer);
-        glBufferData(GL_SHADER_STORAGE_BUFFER, (IntSettings.LOD_COUNT.max() * 3L + 2) * Integer.BYTES, GL_DYNAMIC_DRAW);
+        glBindBuffer(GL_ATOMIC_COUNTER_BUFFER, atomicCounterBuffer);
+        glBufferData(GL_ATOMIC_COUNTER_BUFFER, (IntSettings.LOD_COUNT.max() * 3L + 2) * Integer.BYTES, GL_DYNAMIC_DRAW);
 
         visibilityBitsBuffer = glGenBuffers();
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, visibilityBitsBuffer);
@@ -72,6 +73,18 @@ public final class RenderingOptimizer {
         lodBorderBitsBuffer = glGenBuffers();
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, lodBorderBitsBuffer);
         glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * LONGS_PER_LOD * Long.BYTES, GL_DYNAMIC_DRAW);
+
+        occluderBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, occluderBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * chunksPerLod * AABB_SIZE, GL_DYNAMIC_DRAW);
+
+        occludeeBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, occludeeBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) lodCount * chunksPerLod * AABB_SIZE, GL_DYNAMIC_DRAW);
+
+        AABBIndirectBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, AABBIndirectBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, 2L * INDIRECT_COMMAND_SIZE, GL_DYNAMIC_DRAW);
 
         resetModelData();
     }
@@ -120,8 +133,28 @@ public final class RenderingOptimizer {
     }
 
     @MainThread
+    public void computeAABBs() {
+        Shader shader = AssetManager.get(Shaders.EXTRACT_AABBS);
+        shader.bind();
+        shader.setUniform("modelBufferSize", modelBufferSize);
+
+        glNamedBufferSubData(AABBIndirectBuffer, 0, new int[]{0, 1, 0, 0, 0, 1, 0, 0});
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, modelBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, occluderBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, occludeeBuffer);
+        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 3, AABBIndirectBuffer);
+
+        int groupCount = modelBufferSize / 64 + ((modelBufferSize & 63) == 0 ? 0 : 1);
+        glDispatchCompute(groupCount, 1, 1);
+        glMemoryBarrier(GL_ALL_BARRIER_BITS);
+    }
+
+    @MainThread
     public void setModelData(Model model, Model previousModel) {
-        if (model.isEmpty()) return;
+        if (model.isEmpty()) {
+            if (previousModel != null) resetModelData(previousModel);
+            return;
+        }
         IntArrayList data = new IntArrayList(MODEL_INT_SIZE);
         model.addGPUData(data);
         int lod = model.lod(), chunkIndex = model.chunkIndex(), modelIndex = modelIndices[lod][chunkIndex];
@@ -193,11 +226,25 @@ public final class RenderingOptimizer {
         return glassShadowIndirectBuffer;
     }
 
+    public int getOccluderBuffer() {
+        return occluderBuffer;
+    }
+
+    public int getOccludeeBuffer() {
+        return occludeeBuffer;
+    }
+
+    public int getAABBIndirectBuffer() {
+        return AABBIndirectBuffer;
+    }
+
     @MainThread
     public void cleanUp() {
         glDeleteBuffers(new int[]{
-                opaqueIndirectBuffer, transparentIndirectBuffer, glassIndirectBuffer, opaqueShadowIndirectBuffer, glassShadowIndirectBuffer,
-                modelBuffer, atomicCounterBuffer, visibilityBitsBuffer, lodBorderBitsBuffer
+                modelBuffer, atomicCounterBuffer, visibilityBitsBuffer, lodBorderBitsBuffer,
+                opaqueIndirectBuffer, transparentIndirectBuffer, glassIndirectBuffer,
+                opaqueShadowIndirectBuffer, glassShadowIndirectBuffer,
+                occluderBuffer, occludeeBuffer, AABBIndirectBuffer
         });
     }
 
@@ -369,6 +416,7 @@ public final class RenderingOptimizer {
     private final int modelBuffer, atomicCounterBuffer, visibilityBitsBuffer, lodBorderBitsBuffer;
     private final int opaqueIndirectBuffer, transparentIndirectBuffer, glassIndirectBuffer;
     private final int opaqueShadowIndirectBuffer, glassShadowIndirectBuffer;
+    private final int occluderBuffer, occludeeBuffer, AABBIndirectBuffer;
 
     private final int LONGS_PER_LOD = Game.getWorld().CHUNKS_PER_LOD / Long.SIZE;
 
