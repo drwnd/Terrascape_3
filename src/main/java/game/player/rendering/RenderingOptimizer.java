@@ -1,6 +1,7 @@
 package game.player.rendering;
 
 import core.assets.AssetManager;
+import core.assets.CoreVertexArrays;
 import core.language.Translatable;
 import core.rendering_api.shaders.Shader;
 import core.settings.optionSettings.Option;
@@ -84,7 +85,7 @@ public final class RenderingOptimizer {
 
         AABBIndirectBuffer = glGenBuffers();
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, AABBIndirectBuffer);
-        glBufferData(GL_SHADER_STORAGE_BUFFER, 2L * INDIRECT_COMMAND_SIZE, GL_DYNAMIC_DRAW);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) IntSettings.LOD_COUNT.max() * INDIRECT_COMMAND_SIZE, GL_DYNAMIC_DRAW);
 
         resetModelData();
     }
@@ -111,7 +112,8 @@ public final class RenderingOptimizer {
 
         if (OptionSettings.OCCLUSION_CULLING.value() == OcclusionCullingOptions.DISABLED)
             computeCullingNoOcclusionCulling(cameraPosition, frustumIntersection);
-        else throw new UnsupportedOperationException("Implement it idiot");
+        else
+            computeCullingWithOcclusionCulling(cameraPosition, frustumIntersection, projectionViewMatrix);
     }
 
     @MainThread
@@ -374,7 +376,7 @@ public final class RenderingOptimizer {
 
     @MainThread
     private void computeCullingNoOcclusionCulling(Position cameraPosition, FrustumIntersection frustumIntersection) {
-        Shader shader = AssetManager.get(Shaders.CULLING);
+        Shader shader = AssetManager.get(Shaders.CULLING_NO_OCCLUSION_CULLING);
         shader.bind();
         shader.setUniform("cameraChunkPosition", cameraPosition.getChunkCoordinate());
         shader.setUniform("iCameraPosition", cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
@@ -394,6 +396,107 @@ public final class RenderingOptimizer {
         int groupCount = modelBufferSize / 64 + ((modelBufferSize & 63) == 0 ? 0 : 1);
         glDispatchCompute(groupCount, 1, 1);
         glMemoryBarrier(GL_ALL_BARRIER_BITS);
+    }
+
+    @MainThread
+    private void computeCullingWithOcclusionCulling(Position cameraPosition, FrustumIntersection frustumIntersection, Matrix4f projectionViewMatrix) {
+        computeFrustumAndBacksideCulling(cameraPosition, frustumIntersection);
+        setUpOccludeeCommands();
+        // TODO Compute all needed occluders somehow
+
+//        renderOccluders(cameraPosition, projectionViewMatrix);
+        renderOccludees(cameraPosition, projectionViewMatrix);
+    }
+
+    @MainThread
+    private void computeFrustumAndBacksideCulling(Position cameraPosition, FrustumIntersection frustumIntersection) {
+        Shader shader = AssetManager.get(Shaders.CULLING_WITH_OCCLUSION_CULLING);
+        shader.bind();
+        shader.setUniform("cameraChunkPosition", cameraPosition.getChunkCoordinate());
+        shader.setUniform("iCameraPosition", cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
+        shader.setUniform("modelBufferSize", modelBufferSize);
+        shader.setUniform("chunksPerLod", Game.getWorld().CHUNKS_PER_LOD);
+        frustumIntersection.setUniforms(shader);
+
+        glClearNamedBufferData(atomicCounterBuffer, GL_R32I, GL_RED_INTEGER, GL_INT, new int[]{0});
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, modelBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, opaqueIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, transparentIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, glassIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, visibilityBitsBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, lodBorderBitsBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, occludeeBuffer);
+        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 7, atomicCounterBuffer);
+
+        int groupCount = modelBufferSize / 64 + ((modelBufferSize & 63) == 0 ? 0 : 1);
+        glDispatchCompute(groupCount, 1, 1);
+        glMemoryBarrier(GL_ALL_BARRIER_BITS);
+    }
+
+    @MainThread
+    private void setUpOccludeeCommands() {
+        Shader shader = AssetManager.get(Shaders.OCCLUDEES_COMMANDS);
+        shader.bind();
+        shader.setUniform("lodCount", Game.getWorld().LOD_COUNT);
+        shader.setUniform("chunksPerLod", Game.getWorld().CHUNKS_PER_LOD);
+
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, AABBIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, atomicCounterBuffer);
+
+        glDispatchCompute(1, 1, 1);
+        glMemoryBarrier(GL_ALL_BARRIER_BITS);
+    }
+
+    @MainThread
+    private void renderOccluders(Position cameraPosition, Matrix4f projectionViewMatrix) {
+        Shader shader = AssetManager.get(Shaders.OCCLUDEES);
+        shader.bind();
+        shader.setUniform("iCameraPosition",
+                cameraPosition.longX & ~CHUNK_SIZE_MASK,
+                cameraPosition.longY & ~CHUNK_SIZE_MASK,
+                cameraPosition.longZ & ~CHUNK_SIZE_MASK);
+        shader.setUniform("projectionViewMatrix", projectionViewMatrix);
+        shader.setUniform("padding", 0);
+
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glEnable(GL_DEPTH_TEST);
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_FRONT);
+        glDisable(GL_STENCIL_TEST);
+        glDisable(GL_BLEND);
+        glDepthFunc(GL_GREATER);
+        glDepthMask(true);
+        glColorMask(false, false, false, false);
+        if (OptionSettings.OCCLUSION_CULLING.value() != OcclusionCullingOptions.AGGRESSIVE) glClear(GL_DEPTH_BUFFER_BIT);
+    }
+
+    @MainThread
+    private void renderOccludees(Position cameraPosition, Matrix4f projectionViewMatrix) {
+        Shader shader = AssetManager.get(Shaders.OCCLUDEES);
+        shader.bind();
+        shader.setUniform("iCameraPosition",
+                cameraPosition.longX & ~CHUNK_SIZE_MASK,
+                cameraPosition.longY & ~CHUNK_SIZE_MASK,
+                cameraPosition.longZ & ~CHUNK_SIZE_MASK);
+        shader.setUniform("projectionViewMatrix", projectionViewMatrix);
+        shader.setUniform("padding", 1);
+
+        glCullFace(GL_BACK);
+        glDisable(GL_BLEND);
+        glDepthFunc(GL_GEQUAL);
+        glDepthMask(false);
+
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, occludeeBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, opaqueIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, transparentIndirectBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, glassIndirectBuffer);
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, AABBIndirectBuffer);
+
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
+        glMultiDrawArraysIndirect(GL_TRIANGLES, 0, Game.getWorld().LOD_COUNT, INDIRECT_COMMAND_SIZE);
+
+        glDepthMask(true);
+        glColorMask(true, true, true, true);
     }
 
     @MainThread

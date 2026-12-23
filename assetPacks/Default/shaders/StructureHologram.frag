@@ -44,7 +44,8 @@ void main() {
         vec3 textureCoord = vec3(getUVOffset(side, textureSize), textureMaterial);
         fragColor = texture(textures, textureCoord) * vec4(0.5, 0.8, 1.2, 1);
     } else {
-        float sum = floor(texturePosition.x + 0.5) + floor(texturePosition.y + 0.5) + floor(texturePosition.z + 0.5);
+        vec3 pos = floor(texturePosition + normal * 0.5);
+        float sum = pos.x + pos.y + pos.z;
         fragColor = vec4(sin(sum * 6.283185307 * 0.125), 0, 0, 0.25);
     }
 

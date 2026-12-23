@@ -1,0 +1,31 @@
+#version 460 core
+
+layout (local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+
+struct IndirectCommand {
+    uint count;
+    uint instanceCount;
+    uint first;
+    uint baseInstance;
+};
+
+layout (std430, binding = 0) restrict writeonly buffer commandBuffer {
+    IndirectCommand[] commands;
+};
+layout (std430, binding = 1) restrict buffer counterBuffer {
+    int[] counters;
+};
+
+uniform int lodCount;
+uniform int chunksPerLod;
+
+void main() {
+    uint lod = gl_GlobalInvocationID.x;
+    if (lod >= lodCount) return;
+
+    int count = counters[lod];
+    counters[lod] = 7 * count;
+    counters[20 + lod] = count;
+    counters[40 + lod] = count;
+    commands[lod] = IndirectCommand(count * 36, 1, lod * chunksPerLod * 36, 0);
+}

@@ -21,8 +21,8 @@ public final class ShaderLoader {
             case Shaders.GLASS_PARTICLE -> new RenderShader("Particle.vert", "Glass.frag", identifier);
             case Shaders.AABB_INDICATOR_SINGLE -> new RenderShader("AABBIndicator.vert", "AABBIndicator.frag", identifier);
             case Shaders.AABB_INDICATOR_DEBUG -> new RenderShader("AABBDebug.vert", "AABBIndicator.frag", identifier);
-            case Shaders.AABB -> new RenderShader("AABB.vert", "Null.frag", identifier);
-            case Shaders.OCCLUSION_CULLING -> new RenderShader("AABB.vert", "OcclusionCulling.frag", identifier);
+            case Shaders.OCCLUDERS -> new RenderShader("AABB.vert", "Null.frag", identifier);
+            case Shaders.OCCLUDEES -> new RenderShader("AABB.vert", "OcclusionCulling.frag", identifier);
             case Shaders.CHUNK_SHADOW -> new RenderShader("Material.vert", "Shadow.frag", identifier);
             case Shaders.PARTICLE_SHADOW -> new RenderShader("Particle.vert", "Shadow.frag", identifier);
             case Shaders.VOLUME_INDICATOR -> new RenderShader("StructureHologram.vert", "StructureHologram.frag", identifier);
@@ -30,9 +30,11 @@ public final class ShaderLoader {
             case Shaders.MODEL -> new RenderShader("Model.vert", "Model.frag", identifier);
             case Shaders.MODEL_SHADOW -> new RenderShader("Model.vert", "Null.frag", identifier);
             case Shaders.TEXTURE_LAYER -> new GuiShader("Gui.vert", "TextureLayer.frag", identifier);
-            case Shaders.CULLING -> new ComputeShader("Culling.comp", identifier);
+            case Shaders.CULLING_NO_OCCLUSION_CULLING -> new ComputeShader("CullingNoOcclusionCulling.comp", identifier);
+            case Shaders.CULLING_WITH_OCCLUSION_CULLING -> new ComputeShader("CullingWithOcclusionCulling.comp", identifier);
             case Shaders.SHADOW_MAPPING -> new ComputeShader("ShadowMapping.comp", identifier);
             case Shaders.EXTRACT_AABBS -> new ComputeShader("ExtractAABBs.comp", identifier);
+            case Shaders.OCCLUDEES_COMMANDS -> new ComputeShader("GenerateOccludeesCommands.comp", identifier);
 
             case ComputeShaders.ARC -> new ComputeShader("shapeShaders/Arc.comp", identifier);
             case ComputeShaders.CONE -> new ComputeShader("shapeShaders/Cone.comp", identifier);

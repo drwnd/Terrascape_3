@@ -218,11 +218,6 @@ public final class Renderer extends Renderable {
             if (OptionSettings.OCCLUSION_CULLING.value() == RenderingOptimizer.OcclusionCullingOptions.AGGRESSIVE)
                 renderingOptimizer.computeVisibility(player, lastCameraPosition, lastProjectionViewMatrix);
             else renderingOptimizer.computeVisibility(player, cameraPosition, projectionViewMatrix);
-
-            boolean shouldComputeAABBs = OptionSettings.OCCLUSION_CULLING.value() != RenderingOptimizer.OcclusionCullingOptions.DISABLED
-                    || ToggleSettings.RENDER_OCCLUDERS.value()
-                    || ToggleSettings.RENDER_OCCLUDEES.value();
-            if (shouldComputeAABBs) renderingOptimizer.computeAABBs();
             if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition);
         }
 
@@ -266,6 +261,7 @@ public final class Renderer extends Renderable {
                 0, 0, Window.getWidth(), Window.getHeight(),
                 GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
+        if (ToggleSettings.RENDER_OCCLUDERS.value() || ToggleSettings.RENDER_OCCLUDEES.value()) renderingOptimizer.computeAABBs();
         if (ToggleSettings.RENDER_OCCLUDERS.value()) renderOccluders(cameraPosition, projectionViewMatrix);
         if (ToggleSettings.RENDER_OCCLUDEES.value()) renderOccludees(cameraPosition, projectionViewMatrix);
         if (ToggleSettings.RENDER_ENTITY_HITBOXES.value()) renderEntityHitboxes(cameraPosition, projectionViewMatrix);

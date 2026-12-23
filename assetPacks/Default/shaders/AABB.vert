@@ -13,6 +13,7 @@ layout (std430, binding = 0) restrict readonly buffer AABBsBuffer {
 
 uniform mat4 projectionViewMatrix;
 uniform ivec3 iCameraPosition;
+uniform int padding;
 
 const ivec2[6] FACE_POSITIONS = ivec2[6](ivec2(0, 0), ivec2(0, 1), ivec2(1, 0), ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
 const int NORTH = 0;
@@ -48,10 +49,11 @@ void main() {
     int lengthX = currentAABB.packedSize >> 14 & 0x7F;
     int lengthY = currentAABB.packedSize >> 7 & 0x7F;
     int lengthZ = currentAABB.packedSize & 0x7F;
+    int lodPadding = padding << lod;
 
     ivec3 minPosition = ivec3(currentAABB.x, currentAABB.y, currentAABB.z);
     ivec3 maxPosition = minPosition + ivec3(lengthX << lod, lengthY << lod, lengthZ << lod);
 
-    ivec3 totalPosition = getFacePositions(side, currentVertexId, minPosition, maxPosition) - iCameraPosition;
+    ivec3 totalPosition = getFacePositions(side, currentVertexId, minPosition - padding, maxPosition + padding) - iCameraPosition;
     gl_Position = projectionViewMatrix * vec4(totalPosition, 1.0);
 }
