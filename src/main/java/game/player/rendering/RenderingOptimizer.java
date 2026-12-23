@@ -178,6 +178,7 @@ public final class RenderingOptimizer {
     public void resetModelData(Model model) {
         if (model.isEmpty()) return;
         int lod = model.lod(), chunkIndex = model.chunkIndex(), modelIndex = modelIndices[lod][chunkIndex];
+        modelIndices[lod][chunkIndex] = -1;
         modelBufferSize--;
         if (modelBufferSize == modelIndex) return;
 
@@ -187,7 +188,6 @@ public final class RenderingOptimizer {
         int movedChunkIndex = (int) reverseModelIndices[modelBufferSize];
         reverseModelIndices[modelIndex] = reverseModelIndices[modelBufferSize];
         modelIndices[movedLod][movedChunkIndex] = modelIndex;
-        modelIndices[lod][chunkIndex] = -1;
     }
 
     @MainThread
@@ -312,14 +312,14 @@ public final class RenderingOptimizer {
 
     @MainThread
     private boolean modelCubePresent(long lodModelX, long lodModelY, long lodModelZ, int lod) {
-        return meshCollector.isModelPresent(lodModelX, lodModelY, lodModelZ, lod)
-                && meshCollector.isModelPresent(lodModelX, lodModelY, lodModelZ + 1, lod)
-                && meshCollector.isModelPresent(lodModelX, lodModelY + 1, lodModelZ, lod)
-                && meshCollector.isModelPresent(lodModelX, lodModelY + 1, lodModelZ + 1, lod)
-                && meshCollector.isModelPresent(lodModelX + 1, lodModelY, lodModelZ, lod)
-                && meshCollector.isModelPresent(lodModelX + 1, lodModelY, lodModelZ + 1, lod)
-                && meshCollector.isModelPresent(lodModelX + 1, lodModelY + 1, lodModelZ, lod)
-                && meshCollector.isModelPresent(lodModelX + 1, lodModelY + 1, lodModelZ + 1, lod);
+        return meshCollector.isPresent(lodModelX, lodModelY, lodModelZ, lod)
+                && meshCollector.isPresent(lodModelX, lodModelY, lodModelZ + 1, lod)
+                && meshCollector.isPresent(lodModelX, lodModelY + 1, lodModelZ, lod)
+                && meshCollector.isPresent(lodModelX, lodModelY + 1, lodModelZ + 1, lod)
+                && meshCollector.isPresent(lodModelX + 1, lodModelY, lodModelZ, lod)
+                && meshCollector.isPresent(lodModelX + 1, lodModelY, lodModelZ + 1, lod)
+                && meshCollector.isPresent(lodModelX + 1, lodModelY + 1, lodModelZ, lod)
+                && meshCollector.isPresent(lodModelX + 1, lodModelY + 1, lodModelZ + 1, lod);
     }
 
     @MainThread

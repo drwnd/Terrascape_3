@@ -88,9 +88,14 @@ public final class MeshCollector {
     }
 
     @MainThread
-    public boolean isModelPresent(long lodModelX, long lodModelY, long lodModelZ, int lod) {
+    public boolean isPresent(long lodModelX, long lodModelY, long lodModelZ, int lod) {
         int chunkIndex = Utils.getChunkIndex(lodModelX, lodModelY, lodModelZ);
         return (isPresent[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
+    }
+
+    @MainThread
+    public boolean isVisible(int chunkIndex, int lod) {
+        return (isVisible[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
     }
 
     @MainThread
