@@ -32,30 +32,29 @@ const int CHUNK_SIZE_MASK = (1 << CHUNK_SIZE_BITS) - 1;
 layout (std430, binding = 0) restrict readonly buffer modelBuffer {
     Model[] models;
 };
-layout (std430, binding = 1) restrict writeonly buffer opaqueShadowIndirectBuffer {
-    IndirectCommand[] opaqueShadowCommands;
+layout (std430, binding = 1) restrict writeonly buffer shadowIndirectBuffer {
+    IndirectCommand[] commands;
 };
-layout (std430, binding = 2) restrict writeonly buffer glassShadowIndirectBuffer {
-    IndirectCommand[] glassShadowCommands;
-};
-
-layout (binding = 3, offset = 240) uniform atomic_uint opaqueShadowCount;
-layout (binding = 3, offset = 244) uniform atomic_uint glassShadowCount;
+layout (binding = 2, offset = 240) uniform atomic_uint opaqueShadowCount;
+layout (binding = 2, offset = 244) uniform atomic_uint glassShadowCount;
 
 uniform int modelBufferSize;
 uniform int shadowLod;
 uniform vec3 sunDirection;
 
+uniform int opaqueStartIndex;
+uniform int glassStartIndex;
+
 void addOpaqueShadow(int first, int count) {
     if (count == 0) return;
     uint index = atomicCounterIncrement(opaqueShadowCount);
-    opaqueShadowCommands[index] = IndirectCommand(count, 1, first, 0);
+    commands[opaqueStartIndex + index] = IndirectCommand(count, 1, first, 0);
 }
 
 void addGlassShadow(int first, int count) {
     if (count == 0) return;
     uint index = atomicCounterIncrement(glassShadowCount);
-    glassShadowCommands[index] = IndirectCommand(count, 1, first, 0);
+    commands[glassStartIndex + index] = IndirectCommand(count, 1, first, 0);
 }
 
 void main() {

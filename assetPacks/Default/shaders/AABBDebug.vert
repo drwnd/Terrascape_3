@@ -15,6 +15,8 @@ layout (std430, binding = 0) restrict readonly buffer AABBsBuffer {
 uniform mat4 projectionViewMatrix;
 uniform ivec3 iCameraPosition;
 uniform int targetLod;
+uniform int padding;
+uniform int startIndex;
 
 const vec3[6] NORMALS = vec3[6](vec3(0, 0, 1), vec3(0, 1, 0), vec3(1, 0, 0), vec3(0, 0, -1), vec3(0, -1, 0), vec3(-1, 0, 0));
 const ivec2[6] FACE_POSITIONS = ivec2[6](ivec2(0, 0), ivec2(0, 1), ivec2(1, 0), ivec2(1, 1), ivec2(1, 0), ivec2(0, 1));
@@ -43,7 +45,7 @@ ivec3 getFacePositions(int side, int currentVertexId, ivec3 minPosition, ivec3 m
 void main() {
     int instanceID = gl_VertexID / 36;
 
-    AABB currentAABB = aabbs[instanceID];
+    AABB currentAABB = aabbs[startIndex + instanceID];
     int side = gl_VertexID / 6 % 6;
     int currentVertexId = gl_VertexID % 6;
 
@@ -58,11 +60,12 @@ void main() {
     int lengthX = currentAABB.packedSize >> 14 & 0x7F;
     int lengthY = currentAABB.packedSize >> 7 & 0x7F;
     int lengthZ = currentAABB.packedSize & 0x7F;
+    int lodPadding = padding << lod;
 
     ivec3 minPosition = ivec3(currentAABB.x, currentAABB.y, currentAABB.z);
     ivec3 maxPosition = minPosition + ivec3(lengthX << lod, lengthY << lod, lengthZ << lod);
 
-    ivec3 iTotalPosition = getFacePositions(side, currentVertexId, minPosition, maxPosition) - iCameraPosition;
+    ivec3 iTotalPosition = getFacePositions(side, currentVertexId, minPosition - lodPadding, maxPosition + lodPadding) - iCameraPosition;
     gl_Position = projectionViewMatrix * vec4(iTotalPosition, 1.0);
     totalPosition = vec3(iTotalPosition);
     normal = NORMALS[side];

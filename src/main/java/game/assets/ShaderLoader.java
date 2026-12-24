@@ -30,11 +30,10 @@ public final class ShaderLoader {
             case Shaders.MODEL -> new RenderShader("Model.vert", "Model.frag", identifier);
             case Shaders.MODEL_SHADOW -> new RenderShader("Model.vert", "Null.frag", identifier);
             case Shaders.TEXTURE_LAYER -> new GuiShader("Gui.vert", "TextureLayer.frag", identifier);
-            case Shaders.CULLING_NO_OCCLUSION_CULLING -> new ComputeShader("CullingNoOcclusionCulling.comp", identifier);
-            case Shaders.CULLING_WITH_OCCLUSION_CULLING -> new ComputeShader("CullingWithOcclusionCulling.comp", identifier);
+            case Shaders.CULLING_OCCLUSION_CULLING_DISABLED -> new ComputeShader("CullingOcclusionCullingDisabled.comp", identifier);
+            case Shaders.CULLING_OCCLUSION_CULLING_ACTIVE -> new ComputeShader("CullingOcclusionCullingActive.comp", identifier);
             case Shaders.SHADOW_MAPPING -> new ComputeShader("ShadowMapping.comp", identifier);
-            case Shaders.EXTRACT_AABBS -> new ComputeShader("ExtractAABBs.comp", identifier);
-            case Shaders.OCCLUDEES_COMMANDS -> new ComputeShader("GenerateOccludeesCommands.comp", identifier);
+            case Shaders.AABB_COMMANDS -> new ComputeShader("GenerateAABBCommands.comp", identifier);
 
             case ComputeShaders.ARC -> new ComputeShader("shapeShaders/Arc.comp", identifier);
             case ComputeShaders.CONE -> new ComputeShader("shapeShaders/Cone.comp", identifier);

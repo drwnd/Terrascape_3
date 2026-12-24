@@ -28,4 +28,5 @@ void main() {
     counters[20 + lod] = count;
     counters[40 + lod] = count;
     commands[lod] = IndirectCommand(count * 36, 1, lod * chunksPerLod * 36, 0);
+    if (lod == 0) commands[20] = IndirectCommand(counters[63] * 36, 1, 0, 0);
 }

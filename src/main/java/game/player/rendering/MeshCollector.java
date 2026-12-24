@@ -94,6 +94,12 @@ public final class MeshCollector {
     }
 
     @MainThread
+    public void removeNotPresentBits(long[] bits, int lod) {
+        long[] presentBits = isPresent[lod];
+        for (int bitsIndex = 0; bitsIndex < presentBits.length; bitsIndex++) bits[bitsIndex] &= presentBits[bitsIndex];
+    }
+
+    @MainThread
     public boolean isVisible(int chunkIndex, int lod) {
         return (isVisible[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
     }
