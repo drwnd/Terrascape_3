@@ -330,7 +330,9 @@ public final class Renderer extends Renderable {
         glPolygonMode(GL_FRONT_AND_BACK, ToggleSettings.X_RAY.value() ? GL_LINE : GL_FILL);
         if (vSync != CoreToggleSettings.V_SYNC.value()) {
             vSync = CoreToggleSettings.V_SYNC.value();
-            glfwSwapInterval(vSync ? 1 : 0);
+            boolean adaptiveVSyncSupported = glfwExtensionSupported("WGL_EXT_swap_control_tear") || glfwExtensionSupported("GLX_EXT_swap_control_tear");
+            int vSyncSwapInterval = adaptiveVSyncSupported ? -1 : 1;
+            glfwSwapInterval(vSync ? vSyncSwapInterval : 0);
         }
 
         float crosshairSize = FloatSettings.CROSSHAIR_SIZE.value();
