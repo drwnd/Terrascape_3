@@ -93,6 +93,7 @@ public final class RenderingOptimizer {
 
         for (int lod = 0; lod < LOD_COUNT; lod++) meshCollector.copyVisibilityBits(visibilityBits[lod], lod);
         for (int lod = LOD_COUNT - 1; lod > 0; lod--) removeLodVisibilityOverlap(lod);
+        setModelOrderVisibilityBitsLod0();
         for (int lod = 1; lod < LOD_COUNT; lod++) computeLodBorderBits(lod);
         if (OptionSettings.OCCLUSION_CULLING.value() == OcclusionCullingOptions.NORMAL) {
             occludersList.clear();
@@ -278,8 +279,11 @@ public final class RenderingOptimizer {
                 }
             }
         }
-        if (lod != 1) return;
+    }
 
+    @MainThread
+    private void setModelOrderVisibilityBitsLod0() {
+        long[] lodVisibilityBits;
         lodVisibilityBits = visibilityBits[0];
 
         for (int bitsIndex = 0; bitsIndex < LONGS_PER_LOD; bitsIndex++) {
@@ -372,7 +376,6 @@ public final class RenderingOptimizer {
     @MainThread
     private void computeOccluderList(int lod) {
         long[] lodVisibilityBits = visibilityBits[lod];
-
         long[] chunkCoords = currentChunkCoords[lod];
 
         System.arraycopy(lodVisibilityBits, 0, occluderBits, 0, LONGS_PER_LOD);

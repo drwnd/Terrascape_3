@@ -467,7 +467,7 @@ public final class Renderer extends Renderable {
         glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
         int flags = getFlags(cameraPosition);
-        int maxShadowLod = SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
+        int maxShadowLod = getMaxShadowLod();
         int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
         for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
@@ -637,7 +637,7 @@ public final class Renderer extends Renderable {
         glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
         int flags = getFlags(cameraPosition);
-        int maxShadowLod = SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
+        int maxShadowLod = getMaxShadowLod();
         int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
         for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
@@ -1137,6 +1137,11 @@ public final class Renderer extends Renderable {
                 downwardsSunPart,
                 (float) -Math.cos(alpha) * normalizer
         );
+    }
+
+    private static int getMaxShadowLod() {
+        if (Game.getWorld().LOD_COUNT <= SHADOW_LOD) return -1;
+        return SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
     }
 
     private long currentGameTick;

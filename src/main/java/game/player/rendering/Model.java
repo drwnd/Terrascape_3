@@ -22,9 +22,9 @@ public record Model(long totalX, long totalY, long totalZ, int lod, int bufferOr
         data.add((int) chunkX() << CHUNK_SIZE_BITS | lod);
         data.add((int) chunkY() << CHUNK_SIZE_BITS);
         data.add((int) chunkZ() << CHUNK_SIZE_BITS);
-        data.add(occluder.minX << CHUNK_SIZE_BITS * 3 | occluder.maxX << CHUNK_SIZE_BITS * 2 | occludee.minX << CHUNK_SIZE_BITS | occludee.maxX);
-        data.add(occluder.minY << CHUNK_SIZE_BITS * 3 | occluder.maxY << CHUNK_SIZE_BITS * 2 | occludee.minY << CHUNK_SIZE_BITS | occludee.maxY);
-        data.add(occluder.minZ << CHUNK_SIZE_BITS * 3 | occluder.maxZ << CHUNK_SIZE_BITS * 2 | occludee.minZ << CHUNK_SIZE_BITS | occludee.maxZ);
+        data.add(occludee.minX << CHUNK_SIZE_BITS | occludee.maxX);
+        data.add(occludee.minY << CHUNK_SIZE_BITS | occludee.maxY);
+        data.add(occludee.minZ << CHUNK_SIZE_BITS | occludee.maxZ);
         data.add(indices[0]);
         data.addAll(vertexCounts);
     }
