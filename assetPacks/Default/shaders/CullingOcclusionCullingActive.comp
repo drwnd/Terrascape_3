@@ -118,7 +118,7 @@ AABB extract(int xs, int ys, int zs, ivec3 total, int lod) {
 }
 
 bool shouldForceVisible(int chunkX, int chunkY, int chunkZ, int lod) {
-    ivec3 absDistance = abs((ivec3(chunkX, chunkY, chunkZ) << lod) - cameraChunkPosition);
+    ivec3 absDistance = abs(ivec3(chunkX, chunkY, chunkZ) - (cameraChunkPosition >> lod));
     return max(absDistance.x, max(absDistance.y, absDistance.z)) <= 1;
 }
 

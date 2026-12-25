@@ -9,6 +9,10 @@ struct IndirectCommand {
     uint baseInstance;
 };
 
+const int MAX_LOD_COUNT = 20;
+const int AABB_VERTEX_COUNT = 36;
+const int OCCLUDER_INDEX = MAX_LOD_COUNT;
+
 layout (std430, binding = 0) restrict writeonly buffer commandBuffer {
     IndirectCommand[] commands;
 };
@@ -25,8 +29,8 @@ void main() {
 
     int count = counters[lod];
     counters[lod] = 7 * count;
-    counters[20 + lod] = count;
-    counters[40 + lod] = count;
-    commands[lod] = IndirectCommand(count * 36, 1, lod * chunksPerLod * 36, 0);
-    if (lod == 0) commands[20] = IndirectCommand(counters[63] * 36, 1, 0, 0);
+    counters[MAX_LOD_COUNT + lod] = count;
+    counters[MAX_LOD_COUNT * 2 + lod] = count;
+    commands[lod] = IndirectCommand(count * AABB_VERTEX_COUNT, 1, lod * chunksPerLod * AABB_VERTEX_COUNT, 0);
+    if (lod == 0) commands[OCCLUDER_INDEX] = IndirectCommand(counters[MAX_LOD_COUNT * 3 + 3] * AABB_VERTEX_COUNT, 1, 0, 0);
 }
