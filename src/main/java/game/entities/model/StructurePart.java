@@ -63,10 +63,11 @@ public interface StructurePart extends ModelPart {
         Mesh mesh = generator.generateMesh(structure);
         int[] opaqueVertices = mesh.vertices();
         for (int vertexIndex = 0; vertexIndex < opaqueVertices.length; vertexIndex += MeshGenerator.INTS_PER_VERTEX) {
-            int x = opaqueVertices[vertexIndex + 0];
-            int y = opaqueVertices[vertexIndex + 1];
-            int z = opaqueVertices[vertexIndex + 2];
-            int textureData = opaqueVertices[vertexIndex + 3];
+            int positionData = opaqueVertices[vertexIndex];
+            int textureData = opaqueVertices[vertexIndex + 1];
+            int x = positionData >> MAX_VERTEX_POSITION_BITS * 2 & MAX_VERTEX_POSITION_MASK;
+            int y = positionData >> MAX_VERTEX_POSITION_BITS & MAX_VERTEX_POSITION_MASK;
+            int z = positionData & MAX_VERTEX_POSITION_MASK;
             generateModelFace(vertices, textureCoordinates, center(), x, y, z, textureData);
 
             int side = textureData >> 8 & 7;

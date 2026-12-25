@@ -35,6 +35,7 @@ public final class RenderingOptimizer {
     public static final int AABB_SIZE = 16;
     public static final int AABB_INT_SIZE = AABB_SIZE / Integer.BYTES;
     public static final int AABB_VERTEX_COUNT = 36;
+    public static final int POSITION_SIZE = 16;
 
     public final int LOD_COUNT = Game.getWorld().LOD_COUNT;
     public final int CHUNKS_PER_LOD = Game.getWorld().CHUNKS_PER_LOD;
@@ -59,6 +60,10 @@ public final class RenderingOptimizer {
         atomicCounterBuffer = glGenBuffers();
         glBindBuffer(GL_ATOMIC_COUNTER_BUFFER, atomicCounterBuffer);
         glBufferData(GL_ATOMIC_COUNTER_BUFFER, (IntSettings.LOD_COUNT.max() * 3L + 3) * Integer.BYTES, GL_DYNAMIC_DRAW);
+
+        positionBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, positionBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) LOD_COUNT * CHUNKS_PER_LOD * POSITION_SIZE * Model.SECTION_COUNT, GL_DYNAMIC_DRAW);
 
         visibilityBitsBuffer = glGenBuffers();
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, visibilityBitsBuffer);
@@ -123,6 +128,7 @@ public final class RenderingOptimizer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, modelBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, shadowIndirectBuffer);
         glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 2, atomicCounterBuffer);
+        //TODO position buffer
 
         int groupCount = modelBufferSize / 64 + ((modelBufferSize & 63) == 0 ? 0 : 1);
         glDispatchCompute(groupCount, 1, 1);
@@ -202,6 +208,11 @@ public final class RenderingOptimizer {
         return AABBIndirectBuffer;
     }
 
+    @MainThread
+    public int getPositionBuffer() {
+        return positionBuffer;
+    }
+
     public int getOpaqueStartIndex() {
         return 0;
     }
@@ -240,7 +251,8 @@ public final class RenderingOptimizer {
     @MainThread
     public void cleanUp() {
         glDeleteBuffers(new int[]{
-                modelBuffer, atomicCounterBuffer, visibilityBitsBuffer, lodBorderBitsBuffer,
+                modelBuffer, atomicCounterBuffer, positionBuffer,
+                visibilityBitsBuffer, lodBorderBitsBuffer,
                 indirectBuffer, shadowIndirectBuffer,
                 AABBBuffer, AABBIndirectBuffer
         });
@@ -439,7 +451,8 @@ public final class RenderingOptimizer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, indirectBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, visibilityBitsBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, lodBorderBitsBuffer);
-        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 4, atomicCounterBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, positionBuffer);
+        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 5, atomicCounterBuffer);
 
         int groupCount = modelBufferSize / 64 + ((modelBufferSize & 63) == 0 ? 0 : 1);
         glDispatchCompute(groupCount, 1, 1);
@@ -475,7 +488,8 @@ public final class RenderingOptimizer {
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, visibilityBitsBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, lodBorderBitsBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, AABBBuffer);
-        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 5, atomicCounterBuffer);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, positionBuffer);
+        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 6, atomicCounterBuffer);
 
         int groupCount = modelBufferSize / 64 + ((modelBufferSize & 63) == 0 ? 0 : 1);
         glDispatchCompute(groupCount, 1, 1);
@@ -578,7 +592,8 @@ public final class RenderingOptimizer {
     private long cameraChunkX, cameraChunkY, cameraChunkZ;
 
     private int modelBufferSize = 0;
-    private final int modelBuffer, atomicCounterBuffer, visibilityBitsBuffer, lodBorderBitsBuffer;
+    private final int modelBuffer, atomicCounterBuffer, positionBuffer;
+    private final int visibilityBitsBuffer, lodBorderBitsBuffer;
     private final int indirectBuffer, shadowIndirectBuffer;
     private final int AABBBuffer, AABBIndirectBuffer;
 

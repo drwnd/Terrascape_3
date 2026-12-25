@@ -15,7 +15,7 @@ import static game.utils.Constants.*;
 
 public final class MeshGenerator {
 
-    public static final int INTS_PER_VERTEX = 4;
+    public static final int INTS_PER_VERTEX = 2;
     public static final int VERTICES_PER_QUAD = 3; // for 1 Triangle each 3 Vertices
     public static final int PROPERTIES_OFFSET = 24;
     public static final byte OPAQUE = GRASS;
@@ -40,9 +40,9 @@ public final class MeshGenerator {
         occluder.maxZ--;
         chunk.generateToMeshFacesMaps(toMeshFacesMaps, materials, adjacentChunkLayers, neighbors);
 
-        startX = (int) chunk.X << CHUNK_SIZE_BITS;
-        startY = (int) chunk.Y << CHUNK_SIZE_BITS;
-        startZ = (int) chunk.Z << CHUNK_SIZE_BITS;
+        startX = (int) chunk.X << CHUNK_SIZE_BITS & MAX_VERTEX_POSITION_MASK;
+        startY = (int) chunk.Y << CHUNK_SIZE_BITS & MAX_VERTEX_POSITION_MASK;
+        startZ = (int) chunk.Z << CHUNK_SIZE_BITS & MAX_VERTEX_POSITION_MASK;
 
         clear();
         addNorthSouthFaces();
@@ -145,10 +145,11 @@ public final class MeshGenerator {
     private static void addToAABB(IntArrayList vertices, AABB aabb) {
         int[] data = vertices.getData();
         for (int index = 0; index < vertices.size(); index += INTS_PER_VERTEX) {
-            int x = data[index + 0] & CHUNK_SIZE_MASK;
-            int y = data[index + 1] & CHUNK_SIZE_MASK;
-            int z = data[index + 2] & CHUNK_SIZE_MASK;
-            int faceData = data[index + 3];
+            int positionData = data[index];
+            int faceData = data[index + 1];
+            int x = positionData >> MAX_VERTEX_POSITION_BITS * 2 & CHUNK_SIZE_MASK;
+            int y = positionData >> MAX_VERTEX_POSITION_BITS & CHUNK_SIZE_MASK;
+            int z = positionData & CHUNK_SIZE_MASK;
             addToAABB(aabb, x, y, z, faceData);
         }
     }
@@ -431,9 +432,7 @@ public final class MeshGenerator {
     }
 
     private void addFace(IntArrayList vertices, int side, int materialX, int materialY, int materialZ, byte material, int faceSize1, int faceSize2) {
-        vertices.add(startX | materialX);
-        vertices.add(startY | materialY);
-        vertices.add(startZ | materialZ);
+        vertices.add((startX | materialX) << MAX_VERTEX_POSITION_BITS * 2 | (startY | materialY) << MAX_VERTEX_POSITION_BITS | (startZ | materialZ));
         vertices.add(Material.getProperties(material) << PROPERTIES_OFFSET | faceSize1 << 17 | faceSize2 << 11 | side << 8 | material & 0xFF);
     }
 
@@ -447,7 +446,7 @@ public final class MeshGenerator {
             new ByteArrayList(64), new ByteArrayList(64), new ByteArrayList(64)
     };
 
-    private static final int EXPECTED_LIST_SIZE = CHUNK_SIZE * CHUNK_SIZE;
+    private static final int EXPECTED_LIST_SIZE = 2048;
     private final IntArrayList[] verticesLists = new IntArrayList[]{
             new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE),
             new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE),

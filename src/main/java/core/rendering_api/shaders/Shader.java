@@ -143,6 +143,16 @@ public abstract class Shader implements Asset {
     }
 
     @MainThread
+    public void setUniform(String uniformName, long value) {
+        glUniform1i(getUniform(uniformName), (int) value);
+    }
+
+    @MainThread
+    public void setUniform(String uniformName, long x, long y) {
+        glUniform2i(getUniform(uniformName), (int) x, (int) y);
+    }
+
+    @MainThread
     public void setUniform(String uniformName, long x, long y, long z) {
         glUniform3i(getUniform(uniformName), (int) x, (int) y, (int) z);
     }

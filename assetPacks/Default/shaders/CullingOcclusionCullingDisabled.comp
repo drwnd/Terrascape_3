@@ -30,6 +30,7 @@ const int CHUNK_SIZE_BITS = 6;
 const int CHUNK_SIZE_MASK = (1 << CHUNK_SIZE_BITS) - 1;
 const int MIN_XYZ_MASK = CHUNK_SIZE_MASK << CHUNK_SIZE_BITS;
 const int MAX_XYZ_MASK = CHUNK_SIZE_MASK;
+const int MAX_VERTEX_POSITION_MASK = 1023;
 
 layout (std430, binding = 0) restrict readonly buffer modelBuffer {
     Model[] models;
@@ -43,9 +44,12 @@ layout (std430, binding = 2) restrict readonly buffer visibilityBuffer {
 layout (std430, binding = 3) restrict readonly buffer lodBorderBuffer {
     int[] lodBorderBits;
 };
-layout (binding = 4, offset = 0) uniform atomic_uint opaqueCounters[20];
-layout (binding = 4, offset = 80) uniform atomic_uint transparentCounters[20];
-layout (binding = 4, offset = 160) uniform atomic_uint glassCounters[20];
+layout (std430, binding = 4) restrict writeonly buffer positionBuffer {
+    ivec4[] positions;
+};
+layout (binding = 5, offset = 0) uniform atomic_uint opaqueCounters[20];
+layout (binding = 5, offset = 80) uniform atomic_uint transparentCounters[20];
+layout (binding = 5, offset = 160) uniform atomic_uint glassCounters[20];
 
 uniform ivec3 cameraChunkPosition;
 uniform ivec3 iCameraPosition;
@@ -94,22 +98,25 @@ bool isInFrustum(int lod, int chunkX, int chunkY, int chunkZ, int xs, int ys, in
     return testAABB(minPosition.x, minPosition.y, minPosition.z, maxPosition.x, maxPosition.y, maxPosition.z);
 }
 
-void addOpaque(int lod, int first, int count) {
+void addOpaque(int lod, ivec3 position, int first, int count) {
     if (count == 0) return;
-    uint index = atomicCounterIncrement(opaqueCounters[lod]);
-    commands[opaqueStartIndex + lod * chunksPerLod * 7 + index] = IndirectCommand(count, 1, first, 0);
+    uint index = opaqueStartIndex + lod * chunksPerLod * 7 + atomicCounterIncrement(opaqueCounters[lod]);
+    commands[index] = IndirectCommand(count, 1, first, 0);
+    positions[index] = ivec4(position, 0);
 }
 
-void addTransparent(int lod, int first, int count) {
+void addTransparent(int lod, ivec3 position, int first, int count) {
     if (count == 0) return;
-    uint index = atomicCounterIncrement(transparentCounters[lod]);
-    commands[transparentStartIndex + lod * chunksPerLod + index] = IndirectCommand(count, 1, first, 0);
+    uint index = transparentStartIndex + lod * chunksPerLod + atomicCounterIncrement(transparentCounters[lod]);
+    commands[index] = IndirectCommand(count, 1, first, 0);
+    positions[index] = ivec4(position, 0);
 }
 
-void addGlass(int lod, int first, int count) {
+void addGlass(int lod, ivec3 position, int first, int count) {
     if (count == 0) return;
-    uint index = atomicCounterIncrement(glassCounters[lod]);
-    commands[glassStartIndex + lod * chunksPerLod + index] = IndirectCommand(count, 1, first, 0);
+    uint index = glassStartIndex + lod * chunksPerLod + atomicCounterIncrement(glassCounters[lod]);
+    commands[index] = IndirectCommand(count, 1, first, 0);
+    positions[index] = ivec4(position, 0);
 }
 
 void main() {
@@ -135,15 +142,16 @@ void main() {
     int sidesIndex = eastIndex + model.vertexCounts[EAST];
     int transparentIndex = sidesIndex + model.vertexCounts[SIDES];
     int glassIndex = transparentIndex + model.vertexCounts[TRANSPARENT_INDEX];
+    ivec3 position = ivec3(chunkX, chunkY, chunkZ) << CHUNK_SIZE_BITS & ~MAX_VERTEX_POSITION_MASK;
 
-    if ((cameraChunkPosition.z >> lod) >= chunkZ) addOpaque(lod, northIndex, model.vertexCounts[NORTH]);
-    if ((cameraChunkPosition.y >> lod) >= chunkY) addOpaque(lod, topIndex, model.vertexCounts[TOP]);
-    if ((cameraChunkPosition.x >> lod) >= chunkX) addOpaque(lod, westIndex, model.vertexCounts[WEST]);
-    if ((cameraChunkPosition.z >> lod) <= chunkZ) addOpaque(lod, southIndex, model.vertexCounts[SOUTH]);
-    if ((cameraChunkPosition.y >> lod) <= chunkY) addOpaque(lod, bottomIndex, model.vertexCounts[BOTTOM]);
-    if ((cameraChunkPosition.x >> lod) <= chunkX) addOpaque(lod, eastIndex, model.vertexCounts[EAST]);
-    if ((lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0) addOpaque(lod, sidesIndex, model.vertexCounts[SIDES]);
+    if ((cameraChunkPosition.z >> lod) >= chunkZ) addOpaque(lod, position, northIndex, model.vertexCounts[NORTH]);
+    if ((cameraChunkPosition.y >> lod) >= chunkY) addOpaque(lod, position, topIndex, model.vertexCounts[TOP]);
+    if ((cameraChunkPosition.x >> lod) >= chunkX) addOpaque(lod, position, westIndex, model.vertexCounts[WEST]);
+    if ((cameraChunkPosition.z >> lod) <= chunkZ) addOpaque(lod, position, southIndex, model.vertexCounts[SOUTH]);
+    if ((cameraChunkPosition.y >> lod) <= chunkY) addOpaque(lod, position, bottomIndex, model.vertexCounts[BOTTOM]);
+    if ((cameraChunkPosition.x >> lod) <= chunkX) addOpaque(lod, position, eastIndex, model.vertexCounts[EAST]);
+    if ((lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0) addOpaque(lod, position, sidesIndex, model.vertexCounts[SIDES]);
 
-    addTransparent(lod, transparentIndex, model.vertexCounts[TRANSPARENT_INDEX]);
-    addGlass(lod, glassIndex, model.vertexCounts[GLASS_INDEX]);
+    addTransparent(lod, position, transparentIndex, model.vertexCounts[TRANSPARENT_INDEX]);
+    addGlass(lod, position, glassIndex, model.vertexCounts[GLASS_INDEX]);
 }

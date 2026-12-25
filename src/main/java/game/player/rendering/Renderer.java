@@ -464,7 +464,9 @@ public final class Renderer extends Renderable {
         setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
+
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getPositionBuffer());
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
         glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
@@ -473,12 +475,14 @@ public final class Renderer extends Renderable {
         int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
         for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
+            int startIndex = optimizer.getOpaqueStartIndex() + lod * optimizer.CHUNKS_PER_LOD * 7;
             glStencilFunc(GL_GEQUAL, lodCount - lod, 0xFF);
             shader.setUniform("lodSize", 1 << lod);
             shader.setUniform("flags", flags & (lod > maxShadowLod ? ~DO_SHADOW_MAPPING_BIT : -1));
             shader.setUniform("shadowIndices", Math.max(0, lod - SHADOW_LOD), maxShadowCascade);
+            shader.setUniform("positionStartIndex", startIndex);
 
-            long start = (optimizer.getOpaqueStartIndex() + (long) lod * optimizer.CHUNKS_PER_LOD * 7) * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
             long drawCount = (long) lod * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD * 7;
             renderedOpaqueModels += maxDrawCount / 6;
@@ -634,7 +638,9 @@ public final class Renderer extends Renderable {
         setUpTransparentRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
+
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getPositionBuffer());
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
         glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
@@ -643,11 +649,13 @@ public final class Renderer extends Renderable {
         int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
         for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
+            int startIndex = optimizer.getTransparentStartIndex() + lod * optimizer.CHUNKS_PER_LOD;
             shader.setUniform("lodSize", 1 << lod);
             shader.setUniform("flags", flags & (lod > maxShadowLod ? ~DO_SHADOW_MAPPING_BIT : -1));
             shader.setUniform("shadowIndices", Math.max(0, lod - 1), maxShadowCascade);
+            shader.setUniform("positionStartIndex", startIndex);
 
-            long start = (optimizer.getTransparentStartIndex() + (long) lod * optimizer.CHUNKS_PER_LOD) * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
             long drawCount = (long) (lod + IntSettings.LOD_COUNT.max()) * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD;
             renderedTransparentModels += maxDrawCount;
@@ -680,15 +688,19 @@ public final class Renderer extends Renderable {
 
         Shader shader = AssetManager.get(Shaders.GLASS);
         setUpGlassRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
+
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getPositionBuffer());
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
         glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
         for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
+            int startIndex = optimizer.getGlassStartIndex() + lod * optimizer.CHUNKS_PER_LOD;
             glStencilFunc(GL_GEQUAL, lodCount - lod, 0xFF);
             shader.setUniform("lodSize", 1 << lod);
+            shader.setUniform("positionStartIndex", startIndex);
 
-            long start = (optimizer.getGlassStartIndex() + (long) lod * optimizer.CHUNKS_PER_LOD) * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
             long drawCount = (lod + IntSettings.LOD_COUNT.max() * 2L) * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD;
             renderedGlassModels += maxDrawCount;

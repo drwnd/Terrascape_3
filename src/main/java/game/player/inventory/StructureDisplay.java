@@ -89,15 +89,18 @@ public final class StructureDisplay extends UiButton {
         Renderer.setupOpaqueRendering(shader, matrix, 0, 0, 0, 1.0F);
         shader.setUniform("cameraPosition", 0.0F, 0.0F, 0.0F);
         shader.setUniform("flags", 0);
+        shader.setUniform("positionStartIndex", -1);
         renderOpaqueModel(model, shader);
 
         shader = AssetManager.get(Shaders.TRANSPARENT);
         Renderer.setUpTransparentRendering(shader, matrix, 0, 0, 0, 1.0F);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         shader.setUniform("flags", 8);
+        shader.setUniform("positionStartIndex", -1);
         renderTransparentModel(model, shader);
 
         shader = AssetManager.get(Shaders.GLASS);
+        shader.setUniform("positionStartIndex", -1);
         Renderer.setUpGlassRendering(shader, matrix, 0, 0, 0);
         renderGlassModel(model, shader);
         glDepthMask(true);

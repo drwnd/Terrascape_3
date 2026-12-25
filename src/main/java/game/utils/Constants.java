@@ -17,6 +17,9 @@ public final class Constants {
 
     public static final int MAX_STRUCTURE_SIZE = 512;
 
+    public static final int MAX_VERTEX_POSITION_BITS = 10;
+    public static final int MAX_VERTEX_POSITION_MASK = (1 << MAX_VERTEX_POSITION_BITS) - 1;
+
     // Make into settings later
     public static final int MAX_STRUCTURE_LOD = 4;
     public static final int MAX_STRUCTURE_FEATURE_LOD = 1;

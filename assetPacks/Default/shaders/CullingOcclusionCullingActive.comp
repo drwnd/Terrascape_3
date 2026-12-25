@@ -35,6 +35,7 @@ const int CHUNK_SIZE_BITS = 6;
 const int CHUNK_SIZE_MASK = (1 << CHUNK_SIZE_BITS) - 1;
 const int MIN_XYZ_MASK = CHUNK_SIZE_MASK << CHUNK_SIZE_BITS;
 const int MAX_XYZ_MASK = CHUNK_SIZE_MASK;
+const int MAX_VERTEX_POSITION_MASK = 1023;
 
 layout (std430, binding = 0) restrict readonly buffer modelBuffer {
     Model[] models;
@@ -51,7 +52,10 @@ layout (std430, binding = 3) restrict readonly buffer lodBorderBuffer {
 layout (std430, binding = 4) restrict writeonly buffer AABBBuffer {
     AABB[] aabbs;
 };
-layout (binding = 5, offset = 0) uniform atomic_uint counters[20];
+layout (std430, binding = 5) restrict writeonly buffer positionBuffer {
+    ivec4[] positions;
+};
+layout (binding = 6, offset = 0) uniform atomic_uint counters[20];
 
 uniform ivec3 cameraChunkPosition;
 uniform ivec3 iCameraPosition;
@@ -122,16 +126,22 @@ bool shouldForceVisible(int chunkX, int chunkY, int chunkZ, int lod) {
     return max(absDistance.x, max(absDistance.y, absDistance.z)) <= 1;
 }
 
-void addOpaque(uint index, int lod, int first, int count, bool visible, bool forceVisible) {
-    commands[opaqueStartIndex + lod * chunksPerLod * 7 + index] = IndirectCommand(visible ? count : 0, forceVisible ? 1 : 0, first, 0);
+void addOpaque(uint index, int lod, ivec3 position, int first, int count, bool visible, bool forceVisible) {
+    index = opaqueStartIndex + lod * chunksPerLod * 7 + index;
+    commands[index] = IndirectCommand(visible ? count : 0, forceVisible ? 1 : 0, first, 0);
+    positions[index] = ivec4(position, 0);
 }
 
-void addTransparent(uint index, int lod, int first, int count, bool forceVisible) {
-    commands[transparentStartIndex + lod * chunksPerLod + index] = IndirectCommand(count, forceVisible ? 1 : 0, first, 0);
+void addTransparent(uint index, int lod, ivec3 position, int first, int count, bool forceVisible) {
+    index = transparentStartIndex + lod * chunksPerLod + index;
+    commands[index] = IndirectCommand(count, forceVisible ? 1 : 0, first, 0);
+    positions[index] = ivec4(position, 0);
 }
 
-void addGlass(uint index, int lod, int first, int count, bool forceVisible) {
-    commands[glassStartIndex + lod * chunksPerLod + index] = IndirectCommand(count, forceVisible ? 1 : 0, first, 0);
+void addGlass(uint index, int lod, ivec3 position, int first, int count, bool forceVisible) {
+    index = glassStartIndex + lod * chunksPerLod + index;
+    commands[index] = IndirectCommand(count, forceVisible ? 1 : 0, first, 0);
+    positions[index] = ivec4(position, 0);
 }
 
 void addOccludee(uint index, int lod, AABB occludee) {
@@ -168,18 +178,19 @@ void main() {
     int transparentIndex = sidesIndex + model.vertexCounts[SIDES];
     int glassIndex = transparentIndex + model.vertexCounts[TRANSPARENT_INDEX];
     bool forceVisible = shouldForceVisible(chunkX, chunkY, chunkZ, lod);
+    ivec3 position = ivec3(chunkX, chunkY, chunkZ) << CHUNK_SIZE_BITS & ~MAX_VERTEX_POSITION_MASK;
 
     uint index = atomicCounterIncrement(counters[lod]);
-    addOpaque(index * 7 + NORTH, lod, northIndex, model.vertexCounts[NORTH], bool((cameraChunkPosition.z >> lod) >= chunkZ), forceVisible);
-    addOpaque(index * 7 + TOP, lod, topIndex, model.vertexCounts[TOP], bool((cameraChunkPosition.y >> lod) >= chunkY), forceVisible);
-    addOpaque(index * 7 + WEST, lod, westIndex, model.vertexCounts[WEST], bool((cameraChunkPosition.x >> lod) >= chunkX), forceVisible);
-    addOpaque(index * 7 + SOUTH, lod, southIndex, model.vertexCounts[SOUTH], bool((cameraChunkPosition.z >> lod) <= chunkZ), forceVisible);
-    addOpaque(index * 7 + BOTTOM, lod, bottomIndex, model.vertexCounts[BOTTOM], bool((cameraChunkPosition.y >> lod) <= chunkY), forceVisible);
-    addOpaque(index * 7 + EAST, lod, eastIndex, model.vertexCounts[EAST], bool((cameraChunkPosition.x >> lod) <= chunkX), forceVisible);
-    addOpaque(index * 7 + SIDES, lod, sidesIndex, model.vertexCounts[SIDES], bool((lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0), forceVisible);
+    addOpaque(index * 7 + NORTH, lod, position, northIndex, model.vertexCounts[NORTH], bool((cameraChunkPosition.z >> lod) >= chunkZ), forceVisible);
+    addOpaque(index * 7 + TOP, lod, position, topIndex, model.vertexCounts[TOP], bool((cameraChunkPosition.y >> lod) >= chunkY), forceVisible);
+    addOpaque(index * 7 + WEST, lod, position, westIndex, model.vertexCounts[WEST], bool((cameraChunkPosition.x >> lod) >= chunkX), forceVisible);
+    addOpaque(index * 7 + SOUTH, lod, position, southIndex, model.vertexCounts[SOUTH], bool((cameraChunkPosition.z >> lod) <= chunkZ), forceVisible);
+    addOpaque(index * 7 + BOTTOM, lod, position, bottomIndex, model.vertexCounts[BOTTOM], bool((cameraChunkPosition.y >> lod) <= chunkY), forceVisible);
+    addOpaque(index * 7 + EAST, lod, position, eastIndex, model.vertexCounts[EAST], bool((cameraChunkPosition.x >> lod) <= chunkX), forceVisible);
+    addOpaque(index * 7 + SIDES, lod, position, sidesIndex, model.vertexCounts[SIDES], bool((lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0), forceVisible);
 
-    addTransparent(index, lod, transparentIndex, model.vertexCounts[TRANSPARENT_INDEX], forceVisible);
-    addGlass(index, lod, glassIndex, model.vertexCounts[GLASS_INDEX], forceVisible);
+    addTransparent(index, lod, position, transparentIndex, model.vertexCounts[TRANSPARENT_INDEX], forceVisible);
+    addGlass(index, lod, position, glassIndex, model.vertexCounts[GLASS_INDEX], forceVisible);
 
     AABB occludee = extract(model.AABBXs, model.AABBYs, model.AABBZs, total, lod);
     addOccludee(index, lod, occludee);
