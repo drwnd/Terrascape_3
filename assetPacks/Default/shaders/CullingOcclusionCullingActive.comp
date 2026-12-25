@@ -1,0 +1,186 @@
+#version 460 core
+
+layout (local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct IndirectCommand {
+    uint count;
+    uint instanceCount;
+    uint first;
+    uint baseInstance;
+};
+
+struct Model {
+    int chunkX_lod, chunkY, chunkZ;
+    int AABBXs, AABBYs, AABBZs;
+    int first;
+    int vertexCounts[9];
+};
+
+struct AABB {
+    int x, y, z;
+    int packedSize;
+};
+
+const uint NORTH = 0;
+const uint TOP = 1;
+const uint WEST = 2;
+const uint SOUTH = 3;
+const uint BOTTOM = 4;
+const uint EAST = 5;
+const uint SIDES = 6;
+const uint TRANSPARENT_INDEX = 7;
+const uint GLASS_INDEX = 8;
+
+const int CHUNK_SIZE_BITS = 6;
+const int CHUNK_SIZE_MASK = (1 << CHUNK_SIZE_BITS) - 1;
+const int MIN_XYZ_MASK = CHUNK_SIZE_MASK << CHUNK_SIZE_BITS;
+const int MAX_XYZ_MASK = CHUNK_SIZE_MASK;
+
+layout (std430, binding = 0) restrict readonly buffer modelBuffer {
+    Model[] models;
+};
+layout (std430, binding = 1) restrict writeonly buffer indirectBuffer {
+    IndirectCommand[] commands;
+};
+layout (std430, binding = 2) restrict readonly buffer visibilityBuffer {
+    int[] visibilityBits;
+};
+layout (std430, binding = 3) restrict readonly buffer lodBorderBuffer {
+    int[] lodBorderBits;
+};
+layout (std430, binding = 4) restrict writeonly buffer AABBBuffer {
+    AABB[] aabbs;
+};
+layout (binding = 5, offset = 0) uniform atomic_uint counters[20];
+
+uniform ivec3 cameraChunkPosition;
+uniform ivec3 iCameraPosition;
+uniform int modelBufferSize;
+uniform int chunksPerLod;
+
+uniform int opaqueStartIndex;
+uniform int transparentStartIndex;
+uniform int glassStartIndex;
+uniform int occludeeStartIndex;
+
+uniform vec4 nx;
+uniform vec4 px;
+uniform vec4 ny;
+uniform vec4 py;
+uniform vec4 nz;
+uniform vec4 pz;
+
+//Copy-Pasted from org.joml.FrustumIntersection
+bool testAABB(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+/*
+* This is an implementation of the "2.4 Basic intersection test" of the mentioned site.
+* It does not distinguish between partially inside and fully inside, though, so the test with the 'p' vertex is omitted.
+*/
+    return
+    nx.x * (nx.x < 0 ? minX : maxX) + nx.y * (nx.y < 0 ? minY : maxY) + nx.z * (nx.z < 0 ? minZ : maxZ) >= -nx.w &&
+    px.x * (px.x < 0 ? minX : maxX) + px.y * (px.y < 0 ? minY : maxY) + px.z * (px.z < 0 ? minZ : maxZ) >= -px.w &&
+    ny.x * (ny.x < 0 ? minX : maxX) + ny.y * (ny.y < 0 ? minY : maxY) + ny.z * (ny.z < 0 ? minZ : maxZ) >= -ny.w &&
+    py.x * (py.x < 0 ? minX : maxX) + py.y * (py.y < 0 ? minY : maxY) + py.z * (py.z < 0 ? minZ : maxZ) >= -py.w &&
+    nz.x * (nz.x < 0 ? minX : maxX) + nz.y * (nz.y < 0 ? minY : maxY) + nz.z * (nz.z < 0 ? minZ : maxZ) >= -nz.w &&
+    pz.x * (pz.x < 0 ? minX : maxX) + pz.y * (pz.y < 0 ? minY : maxY) + pz.z * (pz.z < 0 ? minZ : maxZ) >= -pz.w;
+}
+
+bool isInFrustum(int lod, int chunkX, int chunkY, int chunkZ, int xs, int ys, int zs) {
+    ivec3 iMinPosition = ivec3(
+    (chunkX << CHUNK_SIZE_BITS | (xs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod,
+    (chunkY << CHUNK_SIZE_BITS | (ys & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod,
+    (chunkZ << CHUNK_SIZE_BITS | (zs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod);
+
+    ivec3 iMaxPosition = ivec3(
+    ((chunkX << CHUNK_SIZE_BITS | (xs & MAX_XYZ_MASK)) + 1) << lod,
+    ((chunkY << CHUNK_SIZE_BITS | (ys & MAX_XYZ_MASK)) + 1) << lod,
+    ((chunkZ << CHUNK_SIZE_BITS | (zs & MAX_XYZ_MASK)) + 1) << lod);
+
+    vec3 minPosition = vec3(iMinPosition - iCameraPosition);
+    vec3 maxPosition = vec3(iMaxPosition - iCameraPosition);
+    return testAABB(minPosition.x, minPosition.y, minPosition.z, maxPosition.x, maxPosition.y, maxPosition.z);
+}
+
+AABB extract(int xs, int ys, int zs, ivec3 total, int lod) {
+    int maxX = (xs & MAX_XYZ_MASK);
+    int maxY = (ys & MAX_XYZ_MASK);
+    int maxZ = (zs & MAX_XYZ_MASK);
+    int minX = (xs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS;
+    int minY = (ys & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS;
+    int minZ = (zs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS;
+
+    return AABB(
+    total.x + (minX << lod),
+    total.y + (minY << lod),
+    total.z + (minZ << lod),
+    lod << 21 | max(0, maxX + 1 - minX) << 14 | max(0, maxY + 1 - minY) << 7 | max(0, maxZ + 1 - minZ)
+    );
+}
+
+bool shouldForceVisible(int chunkX, int chunkY, int chunkZ, int lod) {
+    ivec3 absDistance = abs(ivec3(chunkX, chunkY, chunkZ) - (cameraChunkPosition >> lod));
+    return max(absDistance.x, max(absDistance.y, absDistance.z)) <= 1;
+}
+
+void addOpaque(uint index, int lod, int first, int count, bool visible, bool forceVisible) {
+    commands[opaqueStartIndex + lod * chunksPerLod * 7 + index] = IndirectCommand(visible ? count : 0, forceVisible ? 1 : 0, first, 0);
+}
+
+void addTransparent(uint index, int lod, int first, int count, bool forceVisible) {
+    commands[transparentStartIndex + lod * chunksPerLod + index] = IndirectCommand(count, forceVisible ? 1 : 0, first, 0);
+}
+
+void addGlass(uint index, int lod, int first, int count, bool forceVisible) {
+    commands[glassStartIndex + lod * chunksPerLod + index] = IndirectCommand(count, forceVisible ? 1 : 0, first, 0);
+}
+
+void addOccludee(uint index, int lod, AABB occludee) {
+    aabbs[occludeeStartIndex + lod * chunksPerLod + index] = occludee;
+}
+
+void main() {
+    uint modelIndex = gl_GlobalInvocationID.x;
+    if (modelIndex >= modelBufferSize) return;
+    if ((visibilityBits[modelIndex >> 5] & (1 << (modelIndex & 31))) == 0) return;
+
+    Model model = models[modelIndex];
+
+    int lod = model.chunkX_lod & CHUNK_SIZE_MASK;
+    int chunkX = (model.chunkX_lod & ~CHUNK_SIZE_MASK) >> CHUNK_SIZE_BITS;
+    int chunkY = (model.chunkY) >> CHUNK_SIZE_BITS;
+    int chunkZ = (model.chunkZ) >> CHUNK_SIZE_BITS;
+
+    if (!isInFrustum(lod, chunkX, chunkY, chunkZ, model.AABBXs, model.AABBYs, model.AABBZs)) return;
+
+    ivec3 total = ivec3(
+    chunkX << CHUNK_SIZE_BITS + lod,
+    chunkY << CHUNK_SIZE_BITS + lod,
+    chunkZ << CHUNK_SIZE_BITS + lod
+    );
+
+    int northIndex = model.first;
+    int topIndex = northIndex + model.vertexCounts[NORTH];
+    int westIndex = topIndex + model.vertexCounts[TOP];
+    int southIndex = westIndex + model.vertexCounts[WEST];
+    int bottomIndex = southIndex + model.vertexCounts[SOUTH];
+    int eastIndex = bottomIndex + model.vertexCounts[BOTTOM];
+    int sidesIndex = eastIndex + model.vertexCounts[EAST];
+    int transparentIndex = sidesIndex + model.vertexCounts[SIDES];
+    int glassIndex = transparentIndex + model.vertexCounts[TRANSPARENT_INDEX];
+    bool forceVisible = shouldForceVisible(chunkX, chunkY, chunkZ, lod);
+
+    uint index = atomicCounterIncrement(counters[lod]);
+    addOpaque(index * 7 + NORTH, lod, northIndex, model.vertexCounts[NORTH], bool((cameraChunkPosition.z >> lod) >= chunkZ), forceVisible);
+    addOpaque(index * 7 + TOP, lod, topIndex, model.vertexCounts[TOP], bool((cameraChunkPosition.y >> lod) >= chunkY), forceVisible);
+    addOpaque(index * 7 + WEST, lod, westIndex, model.vertexCounts[WEST], bool((cameraChunkPosition.x >> lod) >= chunkX), forceVisible);
+    addOpaque(index * 7 + SOUTH, lod, southIndex, model.vertexCounts[SOUTH], bool((cameraChunkPosition.z >> lod) <= chunkZ), forceVisible);
+    addOpaque(index * 7 + BOTTOM, lod, bottomIndex, model.vertexCounts[BOTTOM], bool((cameraChunkPosition.y >> lod) <= chunkY), forceVisible);
+    addOpaque(index * 7 + EAST, lod, eastIndex, model.vertexCounts[EAST], bool((cameraChunkPosition.x >> lod) <= chunkX), forceVisible);
+    addOpaque(index * 7 + SIDES, lod, sidesIndex, model.vertexCounts[SIDES], bool((lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0), forceVisible);
+
+    addTransparent(index, lod, transparentIndex, model.vertexCounts[TRANSPARENT_INDEX], forceVisible);
+    addGlass(index, lod, glassIndex, model.vertexCounts[GLASS_INDEX], forceVisible);
+
+    AABB occludee = extract(model.AABBXs, model.AABBYs, model.AABBZs, total, lod);
+    addOccludee(index, lod, occludee);
+}

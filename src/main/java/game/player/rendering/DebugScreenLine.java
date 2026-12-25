@@ -155,9 +155,14 @@ public record DebugScreenLine(OptionSetting visibility, OptionSetting color, Str
         add(lines, DebugScreenOptions.CHUNK_STATUS, () -> {
             Vector3l chunkCoordinate = Game.getPlayer().getPosition().getChunkCoordinate();
             Chunk chunk = Game.getWorld().getChunk(chunkCoordinate.x, chunkCoordinate.y, chunkCoordinate.z, 0);
+            MeshCollector meshCollector = Game.getPlayer().getMeshCollector();
 
             if (chunk == null) return "Chunk is null";
-            return "Current Chunk generation status:%s, meshed:%b".formatted(chunk.getGenerationStatus().name(), Game.getPlayer().getMeshCollector().isMeshed(chunk.INDEX, 0));
+            return "Current Chunk generation status:%s, meshed:%b, present:%b, visible:%b".formatted(
+                    chunk.getGenerationStatus().name(),
+                    meshCollector.isMeshed(chunk.INDEX, 0),
+                    meshCollector.isPresent(chunk.X, chunk.Y, chunk.Z, 0),
+                    meshCollector.isVisible(chunk.INDEX, 0));
         });
 
         add(lines, DebugScreenOptions.CHUNK_IDENTIFIERS, () -> {

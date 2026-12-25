@@ -5,74 +5,37 @@ import core.utils.Vector3l;
 
 import game.utils.Utils;
 
-import org.joml.Vector3f;
-
 import static game.utils.Constants.*;
 import static org.lwjgl.opengl.GL46.*;
 
 public record Model(long totalX, long totalY, long totalZ, int lod, int bufferOrStart, boolean isBuffer,
-                    int[] vertexCounts, int[] toRenderVertexCounts, int[] indices) {
+                    int[] vertexCounts, int[] indices, AABB occluder, AABB occludee) {
 
     public static final int SECTION_COUNT = 9;
 
-    public Model(Vector3l position, int[] vertexCounts, int bufferOrStart, int lod, boolean isBuffer) {
-        this(position.x << lod, position.y << lod, position.z << lod,
-                lod, bufferOrStart, isBuffer, vertexCounts, new int[SECTION_COUNT],
-                getIndices(vertexCounts, bufferOrStart, isBuffer));
+    public Model(Vector3l position, int[] vertexCounts, int bufferOrStart, int lod, boolean isBuffer, AABB occluder, AABB occludee) {
+        this(position.x << lod, position.y << lod, position.z << lod, lod, bufferOrStart, isBuffer,
+                vertexCounts, getIndices(vertexCounts, bufferOrStart, isBuffer), occluder, occludee);
     }
 
-    public void addDataWithOcclusionCulling(IntArrayList opaqueCommands, IntArrayList transparentCommands, IntArrayList glassCommands,
-                                            long cameraChunkX, long cameraChunkY, long cameraChunkZ, boolean isLodBorderChunk) {
-        long modelChunkX = chunkX();
-        long modelChunkY = chunkY();
-        long modelChunkZ = chunkZ();
-        boolean notNull = !isEmpty();
-
-        addData(opaqueCommands, notNull && isVisibleGE(cameraChunkZ, modelChunkZ), NORTH);
-        addData(opaqueCommands, notNull && isVisibleGE(cameraChunkY, modelChunkY), TOP);
-        addData(opaqueCommands, notNull && isVisibleGE(cameraChunkX, modelChunkX), WEST);
-        addData(opaqueCommands, notNull && isVisibleLE(cameraChunkZ, modelChunkZ), SOUTH);
-        addData(opaqueCommands, notNull && isVisibleLE(cameraChunkY, modelChunkY), BOTTOM);
-        addData(opaqueCommands, notNull && isVisibleLE(cameraChunkX, modelChunkX), EAST);
-        addData(opaqueCommands, notNull && isLodBorderChunk, SIDES_INDEX);
-
-        addData(transparentCommands, notNull, TRANSPARENT_INDEX);
-        addData(glassCommands, notNull, GLASS_INDEX);
-    }
-
-    public void addDataWithoutOcclusionCulling(IntArrayList opaqueCommands, IntArrayList transparentCommands, IntArrayList glassCommands,
-                                               long cameraChunkX, long cameraChunkY, long cameraChunkZ, boolean isLodBorderChunk) {
-        if (isEmpty()) return;
-        long modelChunkX = chunkX();
-        long modelChunkY = chunkY();
-        long modelChunkZ = chunkZ();
-
-        if (isVisibleGE(cameraChunkZ, modelChunkZ)) addData(opaqueCommands, NORTH);
-        if (isVisibleGE(cameraChunkY, modelChunkY)) addData(opaqueCommands, TOP);
-        if (isVisibleGE(cameraChunkX, modelChunkX)) addData(opaqueCommands, WEST);
-        if (isVisibleLE(cameraChunkZ, modelChunkZ)) addData(opaqueCommands, SOUTH);
-        if (isVisibleLE(cameraChunkY, modelChunkY)) addData(opaqueCommands, BOTTOM);
-        if (isVisibleLE(cameraChunkX, modelChunkX)) addData(opaqueCommands, EAST);
-        if (isLodBorderChunk) addData(opaqueCommands, 6);
-
-        addData(transparentCommands, TRANSPARENT_INDEX);
-        addData(glassCommands, GLASS_INDEX);
-    }
-
-    public void addDataForShadowMapping(IntArrayList opaqueCommands, IntArrayList glassCommands, Vector3f sunDirection) {
-        addData(opaqueCommands, sunDirection.z < 0 ? NORTH : SOUTH);
-        addData(opaqueCommands, sunDirection.y < 0 ? TOP : BOTTOM);
-        addData(opaqueCommands, sunDirection.x < 0 ? WEST : EAST);
-        addData(glassCommands, GLASS_INDEX);
+    public void addGPUData(IntArrayList data) {
+        data.add((int) chunkX() << CHUNK_SIZE_BITS | lod);
+        data.add((int) chunkY() << CHUNK_SIZE_BITS);
+        data.add((int) chunkZ() << CHUNK_SIZE_BITS);
+        data.add(occludee.minX << CHUNK_SIZE_BITS | occludee.maxX);
+        data.add(occludee.minY << CHUNK_SIZE_BITS | occludee.maxY);
+        data.add(occludee.minZ << CHUNK_SIZE_BITS | occludee.maxZ);
+        data.add(indices[0]);
+        data.addAll(vertexCounts);
     }
 
     public boolean isEmpty() {
-        return vertexCounts == null || indices == null;
+        return isOpaqueEmpty() && isTransparentEmpty() && isGlassEmpty();
     }
 
     public boolean isOpaqueEmpty() {
-        return isEmpty() ||
-                vertexCounts[NORTH] == 0
+        return vertexCounts == null
+                || vertexCounts[NORTH] == 0
                 && vertexCounts[TOP] == 0
                 && vertexCounts[WEST] == 0
                 && vertexCounts[SOUTH] == 0
@@ -81,11 +44,11 @@ public record Model(long totalX, long totalY, long totalZ, int lod, int bufferOr
     }
 
     public boolean isTransparentEmpty() {
-        return isEmpty() || vertexCounts[TRANSPARENT_INDEX] == 0;
+        return vertexCounts == null || vertexCounts[TRANSPARENT_INDEX] == 0;
     }
 
     public boolean isGlassEmpty() {
-        return isEmpty() || vertexCounts[GLASS_INDEX] == 0;
+        return vertexCounts == null || vertexCounts[GLASS_INDEX] == 0;
     }
 
     public void delete() {
@@ -113,30 +76,6 @@ public record Model(long totalX, long totalY, long totalZ, int lod, int bufferOr
 
     public int chunkIndex() {
         return Utils.getChunkIndex(chunkX(), chunkY(), chunkZ());
-    }
-
-
-    private void addData(IntArrayList commands, boolean isVisible, int side) {
-        commands.add(isVisible ? vertexCounts[side] : 0);
-        commands.add(0);
-        commands.add(isVisible ? indices[side] : 0);
-        commands.add(0);
-    }
-
-    private void addData(IntArrayList commands, int side) {
-        if (vertexCounts[side] == 0) return;
-        commands.add(vertexCounts[side]);
-        commands.add(1);
-        commands.add(indices[side]);
-        commands.add(0);
-    }
-
-    private boolean isVisibleLE(long cameraChunk, long modelChunk) {
-        return cameraChunk <= Utils.getWrappedChunkCoordinate(modelChunk, cameraChunk, lod);
-    }
-
-    private boolean isVisibleGE(long cameraChunk, long modelChunk) {
-        return cameraChunk >= Utils.getWrappedChunkCoordinate(modelChunk, cameraChunk, lod);
     }
 
     private static int[] getIndices(int[] vertexCounts, int bufferOrStart, boolean isBuffer) {

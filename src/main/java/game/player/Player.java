@@ -91,7 +91,7 @@ public final class Player extends Entity {
     @MainThread
     public void updateRenderDistance() {
         synchronized (meshCollector) {
-            meshCollector = new MeshCollector(meshCollector, true);
+            meshCollector = new MeshCollector(meshCollector.getAllocator());
         }
         renderer.reloadRenderingOptimizer();
     }
@@ -99,7 +99,7 @@ public final class Player extends Entity {
     @MainThread
     public void updateLodCount() {
         synchronized (meshCollector) {
-            meshCollector = new MeshCollector(meshCollector, false);
+            meshCollector = new MeshCollector(meshCollector.getAllocator());
         }
         renderer.reloadRenderingOptimizer();
     }

@@ -13,7 +13,7 @@ public final class MemoryAllocator {
         buffer = glGenBuffers();
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer);
         glBufferData(GL_SHADER_STORAGE_BUFFER, capacity, GL_DYNAMIC_DRAW);
-        free = new MemoryRegion(0, capacity);
+        clear();
     }
 
     @MainThread
@@ -75,6 +75,12 @@ public final class MemoryAllocator {
 
         if (before == null) free = freed;
         else before.next = freed;
+    }
+
+    @MainThread
+    public void clear() {
+        free = new MemoryRegion(0, capacity);
+        used = null;
     }
 
     @MainThread

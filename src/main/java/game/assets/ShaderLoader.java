@@ -19,9 +19,10 @@ public final class ShaderLoader {
             case Shaders.SSAO -> new GuiShader("Gui.vert", "SSAO.frag", identifier);
             case Shaders.OPAQUE_PARTICLE -> new RenderShader("Particle.vert", "Opaque.frag", identifier);
             case Shaders.GLASS_PARTICLE -> new RenderShader("Particle.vert", "Glass.frag", identifier);
-            case Shaders.AABB_INDICATOR -> new RenderShader("AABBIndicator.vert", "AABBIndicator.frag", identifier);
-            case Shaders.AABB -> new RenderShader("AABB.vert", "Null.frag", identifier);
-            case Shaders.OCCLUSION_CULLING -> new RenderShader("AABB.vert", "OcclusionCulling.frag", identifier);
+            case Shaders.AABB_INDICATOR_SINGLE -> new RenderShader("AABBIndicator.vert", "AABBIndicator.frag", identifier);
+            case Shaders.AABB_INDICATOR_DEBUG -> new RenderShader("AABBDebug.vert", "AABBIndicator.frag", identifier);
+            case Shaders.OCCLUDERS -> new RenderShader("AABB.vert", "Null.frag", identifier);
+            case Shaders.OCCLUDEES -> new RenderShader("AABB.vert", "OcclusionCulling.frag", identifier);
             case Shaders.CHUNK_SHADOW -> new RenderShader("Material.vert", "Shadow.frag", identifier);
             case Shaders.PARTICLE_SHADOW -> new RenderShader("Particle.vert", "Shadow.frag", identifier);
             case Shaders.VOLUME_INDICATOR -> new RenderShader("StructureHologram.vert", "StructureHologram.frag", identifier);
@@ -29,6 +30,10 @@ public final class ShaderLoader {
             case Shaders.MODEL -> new RenderShader("Model.vert", "Model.frag", identifier);
             case Shaders.MODEL_SHADOW -> new RenderShader("Model.vert", "Null.frag", identifier);
             case Shaders.TEXTURE_LAYER -> new GuiShader("Gui.vert", "TextureLayer.frag", identifier);
+            case Shaders.CULLING_OCCLUSION_CULLING_DISABLED -> new ComputeShader("CullingOcclusionCullingDisabled.comp", identifier);
+            case Shaders.CULLING_OCCLUSION_CULLING_ACTIVE -> new ComputeShader("CullingOcclusionCullingActive.comp", identifier);
+            case Shaders.SHADOW_MAPPING -> new ComputeShader("ShadowMapping.comp", identifier);
+            case Shaders.AABB_COMMANDS -> new ComputeShader("GenerateAABBCommands.comp", identifier);
 
             case ComputeShaders.ARC -> new ComputeShader("shapeShaders/Arc.comp", identifier);
             case ComputeShaders.CONE -> new ComputeShader("shapeShaders/Cone.comp", identifier);

@@ -12,11 +12,11 @@ public final class ObjectLoader {
     @MainThread
     public static Model loadModel(Mesh mesh) {
         Vector3l position = mesh.getWorldCoordinate();
-        if (mesh.vertices().length == 0) return new Model(position, null, 0, mesh.lod(), true);
+        if (mesh.vertices().length == 0) return new Model(position, null, 0, mesh.lod(), true, mesh.occluder(), mesh.occludee());
         int vertexBuffer = glCreateBuffers();
 
         glNamedBufferData(vertexBuffer, mesh.vertices(), GL_STATIC_COPY);
-        return new Model(position, mesh.vertexCounts(), vertexBuffer, mesh.lod(), true);
+        return new Model(position, mesh.vertexCounts(), vertexBuffer, mesh.lod(), true, mesh.occluder(), mesh.occludee());
     }
 
     @MainThread

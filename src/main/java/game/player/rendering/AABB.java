@@ -1,7 +1,5 @@
 package game.player.rendering;
 
-import core.utils.IntArrayList;
-
 import static game.utils.Constants.*;
 
 public final class AABB {
@@ -27,12 +25,12 @@ public final class AABB {
     }
 
 
-    public void addData(IntArrayList aabbs, int totalX, int totalY, int totalZ, int lod) {
-        aabbs.add(totalX + (minX << lod));
-        aabbs.add(totalY + (minY << lod));
-        aabbs.add(totalZ + (minZ << lod));
-
-        aabbs.add(lod << 21 | Math.max(0, maxX - minX) << 14 | Math.max(0, maxY - minY) << 7 | Math.max(0, maxZ - minZ));
+    public void putData(int[] aabbs, long totalX, long totalY, long totalZ, int lod, int occluderIndex) {
+        int intIndex = occluderIndex * RenderingOptimizer.AABB_INT_SIZE;
+        aabbs[intIndex + 0] = (int) totalX + (minX << lod);
+        aabbs[intIndex + 1] = (int) totalY + (minY << lod);
+        aabbs[intIndex + 2] = (int) totalZ + (minZ << lod);
+        aabbs[intIndex + 3] = lod << 21 | Math.max(0, maxX + 1 - minX) << 14 | Math.max(0, maxY + 1 - minY) << 7 | Math.max(0, maxZ + 1 - minZ);
     }
 
     public boolean intersects(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {

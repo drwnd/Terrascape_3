@@ -54,7 +54,7 @@ public final class Renderer extends Renderable {
         setDoAutoFocusScaling(false);
         debugLines = DebugScreenLine.getDebugLines();
 
-        renderingOptimizer = new RenderingOptimizer(meshCollector);
+        optimizer = new RenderingOptimizer(meshCollector);
         crosshair = new UiElement(new Vector2f(), new Vector2f(), Textures.CROSSHAIR);
         crosshair.setScaleWithGuiSize(false);
         crosshair.setDoAutoFocusScaling(false);
@@ -97,10 +97,13 @@ public final class Renderer extends Renderable {
 
     @MainThread
     public void reloadRenderingOptimizer() {
-        renderingOptimizer.cleanUp();
-        renderingOptimizer = new RenderingOptimizer(player.getMeshCollector());
+        optimizer.cleanUp();
+        optimizer = new RenderingOptimizer(player.getMeshCollector());
     }
 
+    public RenderingOptimizer getRenderingOptimizer() {
+        return optimizer;
+    }
 
     @MainThread
     public static void reloadShadowMaps(int ignore) {
@@ -178,7 +181,7 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void setupEntityRendering(Shader shader, Position cameraPosition, Matrix4f projectionViewMatrix) {
-        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), Game.getWorld().LOD_COUNT - SHADOW_LOD);
+        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
         shader.bind();
         setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
@@ -215,10 +218,10 @@ public final class Renderer extends Renderable {
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         if (ToggleSettings.CULLING_COMPUTATION.value()) {
             if (OptionSettings.OCCLUSION_CULLING.value() == RenderingOptimizer.OcclusionCullingOptions.AGGRESSIVE)
-                renderingOptimizer.computeVisibility(player, lastCameraPosition, lastProjectionViewMatrix);
-            else renderingOptimizer.computeVisibility(player, cameraPosition, projectionViewMatrix);
+                optimizer.computeVisibility(player, lastCameraPosition, lastProjectionViewMatrix);
+            else optimizer.computeVisibility(player, cameraPosition, projectionViewMatrix);
+            if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition);
         }
-        if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition);
 
         lastProjectionViewMatrix = projectionViewMatrix;
         lastCameraPosition = cameraPosition;
@@ -292,8 +295,6 @@ public final class Renderer extends Renderable {
     protected void resizeSelfTo(int width, int height) {
         if (width == 0 || height == 0) return;
 
-        reloadRenderingOptimizer();
-
         deleteFrameBuffers();
         deleteTextures();
 
@@ -306,7 +307,7 @@ public final class Renderer extends Renderable {
     public void deleteSelf() {
         deleteFrameBuffers();
         deleteTextures();
-        renderingOptimizer.cleanUp();
+        optimizer.cleanUp();
     }
 
 
@@ -367,12 +368,11 @@ public final class Renderer extends Renderable {
     private void computeShadowMap(Position cameraPosition) {
         currentShadowIndex = (currentShadowIndex + 1) % shadowFramebuffers.length;
         shadowSnapshotPositions[currentShadowIndex] = cameraPosition;
+        int shadowLod = SHADOW_LOD + currentShadowIndex;
+        Vector3f sunDirection = Transformation.getSunDirection(renderTime).mul(-4096);
         for (int cascade = 0; cascade < sunMatrices.length; cascade++)
             Transformation.updateSunMatrix(sunMatrices[cascade], shadowSnapshotPositions[cascade], cameraPosition, renderTime, cascade);
-
-        Vector3f sunDirection = Transformation.getSunDirection(renderTime).mul(-4096);
-        int shadowLod = SHADOW_LOD + currentShadowIndex;
-        if (shadowLod >= Game.getWorld().LOD_COUNT) return;
+        if (shadowLod >= optimizer.LOD_COUNT) return;
 
         glViewport(0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
         glBindFramebuffer(GL_FRAMEBUFFER, shadowFramebuffers[currentShadowIndex]);
@@ -387,7 +387,7 @@ public final class Renderer extends Renderable {
         glEnable(GL_CULL_FACE);
         glDisable(GL_BLEND);
 
-        renderingOptimizer.populateShadowIndirectBuffer(shadowLod, renderTime);
+        optimizer.computeShadowMappingCommands(shadowLod, sunDirection);
         {
             Shader shader = AssetManager.get(Shaders.CHUNK_SHADOW);
             shader.bind();
@@ -399,11 +399,14 @@ public final class Renderer extends Renderable {
                     cameraPosition.longZ & ~CHUNK_SIZE_MASK);
 
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getShadowIndirectBuffer());
+            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getShadowIndirectBuffer());
+            glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
-            int drawCount = renderingOptimizer.getOpaqueShadowDrawCount();
+            long start = (long) optimizer.getOpaqueShadowStartIndex() * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = IntSettings.LOD_COUNT.max() * 3L * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD * 3;
             glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
-            glMultiDrawArraysIndirect(GL_TRIANGLES, 0, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         } // Opaque chunk Shadows
 
         if (ToggleSettings.PARTICLES_CAST_SHADOWS.value() && currentShadowIndex == 0) {
@@ -433,11 +436,13 @@ public final class Renderer extends Renderable {
             shader.setUniform("lodSize", 1 << shadowLod);
 
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getShadowIndirectBuffer());
+            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getShadowIndirectBuffer());
+            glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
-            int drawCount = renderingOptimizer.getGlassShadowDrawCount();
-            int indirectOffset = renderingOptimizer.getGlassShadowIndirectOffset();
-            glMultiDrawArraysIndirect(GL_TRIANGLES, indirectOffset, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            long start = (long) optimizer.getGlassShadowStartIndex() * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = (1 + IntSettings.LOD_COUNT.max() * 3L) * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD;
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
 
         if (ToggleSettings.GLASS_CASTS_SHADOWS.value() && ToggleSettings.PARTICLES_CAST_SHADOWS.value() && currentShadowIndex == 0) {
@@ -460,23 +465,25 @@ public final class Renderer extends Renderable {
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getOpaqueIndirectBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
+        glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
         int flags = getFlags(cameraPosition);
-        int maxShadowLod = SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
-        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), Game.getWorld().LOD_COUNT - SHADOW_LOD);
+        int maxShadowLod = getMaxShadowLod();
+        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
-        for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
+        for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
             glStencilFunc(GL_GEQUAL, lodCount - lod, 0xFF);
             shader.setUniform("lodSize", 1 << lod);
             shader.setUniform("flags", flags & (lod > maxShadowLod ? ~DO_SHADOW_MAPPING_BIT : -1));
             shader.setUniform("shadowIndices", Math.max(0, lod - SHADOW_LOD), maxShadowCascade);
 
-            long start = renderingOptimizer.getOpaqueLodStart(lod);
-            int drawCount = renderingOptimizer.getOpaqueLodDrawCount(lod);
-            renderedOpaqueModels += drawCount / 6;
+            long start = (optimizer.getOpaqueStartIndex() + (long) lod * optimizer.CHUNKS_PER_LOD * 7) * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = (long) lod * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD * 7;
+            renderedOpaqueModels += maxDrawCount / 6;
 
-            glMultiDrawArraysIndirect(GL_TRIANGLES, start, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
     }
 
@@ -487,7 +494,7 @@ public final class Renderer extends Renderable {
         setUpShadowMappedRendering(shader);
         glDisable(GL_STENCIL_TEST);
 
-        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), Game.getWorld().LOD_COUNT - SHADOW_LOD);
+        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
         shader.setUniform("flags", getFlags(cameraPosition));
         shader.setUniform("viewPosition", cameraPosition.getInChunkPosition());
@@ -628,22 +635,24 @@ public final class Renderer extends Renderable {
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getTransparentIndirectBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
+        glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
         int flags = getFlags(cameraPosition);
-        int maxShadowLod = SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
-        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), Game.getWorld().LOD_COUNT - SHADOW_LOD);
+        int maxShadowLod = getMaxShadowLod();
+        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
-        for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
+        for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
             shader.setUniform("lodSize", 1 << lod);
             shader.setUniform("flags", flags & (lod > maxShadowLod ? ~DO_SHADOW_MAPPING_BIT : -1));
             shader.setUniform("shadowIndices", Math.max(0, lod - 1), maxShadowCascade);
 
-            long start = renderingOptimizer.getTransparentLodStart(lod);
-            int drawCount = renderingOptimizer.getTransparentLodDrawCount(lod);
-            renderedTransparentModels += drawCount;
+            long start = (optimizer.getTransparentStartIndex() + (long) lod * optimizer.CHUNKS_PER_LOD) * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = (long) (lod + IntSettings.LOD_COUNT.max()) * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD;
+            renderedTransparentModels += maxDrawCount;
 
-            glMultiDrawArraysIndirect(GL_TRIANGLES, start, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
     }
 
@@ -672,17 +681,19 @@ public final class Renderer extends Renderable {
         Shader shader = AssetManager.get(Shaders.GLASS);
         setUpGlassRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getGlassIndirectBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
+        glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
-        for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
+        for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
             glStencilFunc(GL_GEQUAL, lodCount - lod, 0xFF);
             shader.setUniform("lodSize", 1 << lod);
 
-            long start = renderingOptimizer.getGlassLodStart(lod);
-            int drawCount = renderingOptimizer.getGlassLodDrawCount(lod);
-            renderedGlassModels += drawCount;
+            long start = (optimizer.getGlassStartIndex() + (long) lod * optimizer.CHUNKS_PER_LOD) * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = (lod + IntSettings.LOD_COUNT.max() * 2L) * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD;
+            renderedGlassModels += maxDrawCount;
 
-            glMultiDrawArraysIndirect(GL_TRIANGLES, start, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
     }
 
@@ -800,7 +811,7 @@ public final class Renderer extends Renderable {
             renderHologram(cameraPosition, projectionViewMatrix, minPosition, new Matrix4f(), new int[]{NORTH, TOP, WEST, SOUTH, BOTTOM, EAST}, material,
                     shapePlaceable.getLengthX(), shapePlaceable.getLengthY(), shapePlaceable.getLengthZ(), countX, countY, countZ);
         } else {
-            Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
+            Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_SINGLE);
             shader.bind();
             shader.setUniform("iCameraPosition",
                     cameraPosition.longX & ~CHUNK_SIZE_MASK,
@@ -810,7 +821,7 @@ public final class Renderer extends Renderable {
             shader.setUniform("minPosition", minPosition);
             shader.setUniform("maxPosition", maxPosition);
 
-            glDrawArrays(GL_TRIANGLES, 0, 36);
+            glDrawArrays(GL_TRIANGLES, 0, RenderingOptimizer.AABB_VERTEX_COUNT);
         }
     }
 
@@ -900,45 +911,36 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private void renderOccluders(Position cameraPositon, Matrix4f projectionViewMatrix) {
+    public void renderOccluders(Position cameraPosition, Matrix4f projectionViewMatrix) {
         int lod = IntSettings.DEBUG_VISUALIZATION_LOD.value();
-        if (lod < 0 || lod >= Game.getWorld().LOD_COUNT) return;
-
-        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
+        if (lod < 0 || lod >= optimizer.LOD_COUNT) return;
+        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_DEBUG);
         shader.bind();
-        setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
-        MeshCollector meshCollector = player.getMeshCollector();
+        shader.setUniform("targetLod", lod);
+        shader.setUniform("startIndex", RenderingOptimizer.getOccluderStartIndex());
+        shader.setUniform("padding", 0);
+        setUpVolumeRendering(cameraPosition, projectionViewMatrix, shader);
 
-        for (Chunk chunk : Game.getWorld().getLod(lod)) {
-            if (chunk == null || meshCollector.isIsolated(chunk.X, chunk.Y, chunk.Z, lod)) continue;
-            if ((renderingOptimizer.getVisibilityBits(lod)[chunk.INDEX >> 6] & 1L << chunk.INDEX) == 0) continue;
-
-            AABB occluder = meshCollector.getOccluder(chunk.INDEX, chunk.LOD);
-            if (occluder == null) continue;
-            renderVolume(shader, chunk, occluder, lod);
-        }
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, optimizer.getAABBBuffer());
+        glDrawArrays(GL_TRIANGLES, 0, optimizer.getOccluderCount() * RenderingOptimizer.AABB_VERTEX_COUNT);
     }
 
     @MainThread
-    private void renderOccludees(Position cameraPositon, Matrix4f projectionViewMatrix) {
+    public void renderOccludees(Position cameraPosition, Matrix4f projectionViewMatrix) {
         int lod = IntSettings.DEBUG_VISUALIZATION_LOD.value();
-        if (lod < 0 || lod >= Game.getWorld().LOD_COUNT) return;
-
-        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
+        if (lod < 0 || lod >= optimizer.LOD_COUNT) return;
+        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_DEBUG);
         shader.bind();
-        setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
-        MeshCollector meshCollector = player.getMeshCollector();
+        shader.setUniform("targetLod", lod);
+        shader.setUniform("startIndex", optimizer.getOccludeeStartIndex());
+        shader.setUniform("padding", 1);
+        setUpVolumeRendering(cameraPosition, projectionViewMatrix, shader);
 
-        for (Chunk chunk : Game.getWorld().getLod(lod)) {
-            if (chunk == null) continue;
-            if ((renderingOptimizer.getVisibilityBits(lod)[chunk.INDEX >> 6] & 1L << chunk.INDEX) == 0) continue;
-            Model model = meshCollector.getModel(chunk.INDEX, lod);
-            if (model == null || model.isEmpty()) continue;
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, optimizer.getAABBBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getAABBIndirectBuffer());
 
-            AABB occludee = meshCollector.getOccludee(chunk.INDEX, chunk.LOD);
-            if (occludee == null) continue;
-            renderVolume(shader, chunk, occludee, lod);
-        }
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
+        glMultiDrawArraysIndirect(GL_TRIANGLES, 0, optimizer.LOD_COUNT, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
     }
 
     @MainThread
@@ -973,7 +975,7 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private static void renderEntityHitboxes(Position cameraPositon, Matrix4f projectionViewMatrix) {
-        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
+        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_SINGLE);
         shader.bind();
         setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
         glEnable(GL_CULL_FACE);
@@ -989,23 +991,9 @@ public final class Renderer extends Renderable {
                 shader.setUniform("minPosition", maxPosition);
                 shader.setUniform("maxPosition", minPosition);
 
-                glDrawArrays(GL_TRIANGLES, 0, 36);
+                glDrawArrays(GL_TRIANGLES, 0, RenderingOptimizer.AABB_VERTEX_COUNT);
             }
         }
-    }
-
-    @MainThread
-    private static void renderVolume(Shader shader, Chunk chunk, AABB aabb, int lod) {
-        if (aabb.maxX < aabb.minX || aabb.maxY < aabb.minY || aabb.maxZ < aabb.minZ) return;
-
-        long x = chunk.X << CHUNK_SIZE_BITS + lod;
-        long y = chunk.Y << CHUNK_SIZE_BITS + lod;
-        long z = chunk.Z << CHUNK_SIZE_BITS + lod;
-
-        shader.setUniform("minPosition", x + ((long) aabb.minX << lod), y + ((long) aabb.minY << lod), z + ((long) aabb.minZ << lod));
-        shader.setUniform("maxPosition", x + ((long) aabb.maxX << lod), y + ((long) aabb.maxY << lod), z + ((long) aabb.maxZ << lod));
-
-        glDrawArrays(GL_TRIANGLES, 0, 36);
     }
 
     @MainThread
@@ -1153,11 +1141,16 @@ public final class Renderer extends Renderable {
         );
     }
 
+    private static int getMaxShadowLod() {
+        if (Game.getWorld().LOD_COUNT <= SHADOW_LOD) return -1;
+        return SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
+    }
+
     private long currentGameTick;
     private float gameTickFraction, renderTime;
     private boolean vSync = true;
     private ArrayList<ChatMessage> messages = new ArrayList<>();
-    private RenderingOptimizer renderingOptimizer;
+    private RenderingOptimizer optimizer;
     private final ArrayList<Long> frameTimes = new ArrayList<>();
     private final ArrayList<DebugScreenLine> debugLines;
     private final ArrayList<Renderable> hudElements = new ArrayList<>();
