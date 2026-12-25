@@ -2,7 +2,6 @@ package core.rendering_api.shaders;
 
 import core.assets.AssetManager;
 import core.assets.GuiElement;
-import core.assets.identifiers.ShaderIdentifier;
 import core.assets.Texture;
 import core.assets.CoreGuiElements;
 import core.settings.CoreFloatSettings;
@@ -15,8 +14,8 @@ import static org.lwjgl.opengl.GL46.*;
 public final class GuiShader extends RenderShader {
 
     @MainThread
-    public GuiShader(String vertexShaderFilePath, String fragmentShaderFilePath, ShaderIdentifier identifier) {
-        super(vertexShaderFilePath, fragmentShaderFilePath, identifier);
+    public GuiShader(String vertexShaderFilePath, String fragmentShaderFilePath, String shaderName) {
+        super(vertexShaderFilePath, fragmentShaderFilePath, shaderName);
     }
 
     @Override

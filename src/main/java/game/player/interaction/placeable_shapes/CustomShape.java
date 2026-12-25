@@ -18,7 +18,7 @@ public final class CustomShape extends ShapePlaceable {
 
     @MainThread
     public CustomShape(byte material, String shaderCode) {
-        super(ItemType.CUSTOM_SHAPE, () -> new ComputeShader(CODE_TEMPLATE + shaderCode, "CUSTOM"), material, Rotation24Way.ROTATION_01);
+        super(ItemType.CUSTOM_SHAPE, () -> new ComputeShader(CODE_TEMPLATE + shaderCode, "CUSTOM", true), material, Rotation24Way.ROTATION_01);
         this.shaderCode = shaderCode;
         loadSettings();
     }
@@ -79,7 +79,7 @@ public final class CustomShape extends ShapePlaceable {
     @MainThread
     public void setShaderCode(String shaderCode) {
         this.shaderCode = shaderCode;
-        setShaderIdentifier(() -> new ComputeShader(CODE_TEMPLATE + shaderCode, "CUSTOM"));
+        setShaderIdentifier(() -> new ComputeShader(CODE_TEMPLATE + shaderCode, "CUSTOM", true));
     }
 
     private String shaderCode;

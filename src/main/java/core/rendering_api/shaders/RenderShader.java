@@ -1,7 +1,6 @@
 package core.rendering_api.shaders;
 
 import core.assets.AssetManager;
-import core.assets.identifiers.ShaderIdentifier;
 import core.rendering_api.Debug;
 import core.utils.FileManager;
 import core.utils.MainThread;
@@ -11,8 +10,8 @@ import static org.lwjgl.opengl.GL46.*;
 public class RenderShader extends Shader {
 
     @MainThread
-    public RenderShader(String vertexShaderFilePath, String fragmentShaderFilePath, ShaderIdentifier identifier) {
-
+    public RenderShader(String vertexShaderFilePath, String fragmentShaderFilePath, String shaderName) {
+        shaderName = shaderName == null ? "Unspecified" : shaderName;
         String vertexShaderCode = FileManager.loadFileContents(AssetManager.getAssetFilepath(SHADER_FOLDER_PATH.resolve(vertexShaderFilePath)));
         String fragmentShaderCode = FileManager.loadFileContents(AssetManager.getAssetFilepath(SHADER_FOLDER_PATH.resolve(fragmentShaderFilePath)));
         try {
@@ -20,9 +19,9 @@ public class RenderShader extends Shader {
             int fragmentShaderID = createFragmentShader(fragmentShaderCode, programID);
             link(programID, vertexShaderID, fragmentShaderID);
 
-            Debug.log("Creating uniforms for Shader %s%n", identifier);
-            createUniforms(vertexShaderCode, identifier.toString());
-            createUniforms(fragmentShaderCode, identifier.toString());
+            Debug.log("Creating uniforms for Shader %s%n", shaderName);
+            createUniforms(vertexShaderCode, shaderName);
+            createUniforms(fragmentShaderCode, shaderName);
         } catch (Exception exception) {
             throw new RuntimeException(exception);
         }

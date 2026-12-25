@@ -18,8 +18,8 @@ public final class TextShader extends RenderShader {
     public static final int MAX_TEXT_LENGTH = 128;
 
     @MainThread
-    public TextShader(String vertexShaderFilePath, String fragmentShaderFilePath, ShaderIdentifier identifier) {
-        super(vertexShaderFilePath, fragmentShaderFilePath, identifier);
+    public TextShader(String vertexShaderFilePath, String fragmentShaderFilePath, String shaderName) {
+        super(vertexShaderFilePath, fragmentShaderFilePath, shaderName);
     }
 
     @Override

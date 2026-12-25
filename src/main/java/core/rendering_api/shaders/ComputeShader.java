@@ -1,7 +1,6 @@
 package core.rendering_api.shaders;
 
 import core.assets.AssetManager;
-import core.assets.identifiers.ShaderIdentifier;
 import core.rendering_api.Debug;
 import core.utils.FileManager;
 
@@ -11,12 +10,13 @@ import org.lwjgl.opengl.GL46;
 public class ComputeShader extends Shader {
 
     @MainThread
-    public ComputeShader(String computeShaderFilepath, ShaderIdentifier identifier) {
-        this(FileManager.loadFileContents(AssetManager.getAssetFilepath(SHADER_FOLDER_PATH.resolve(computeShaderFilepath))), identifier.toString());
+    public ComputeShader(String computeShaderFilepath, String shaderName) {
+        this(computeShaderFilepath, shaderName, false);
     }
 
     @MainThread
-    public ComputeShader(String computeShaderCode, String shaderName) {
+    public ComputeShader(String computeShaderCode, String shaderName, boolean isCode) {
+        if (!isCode) computeShaderCode = FileManager.loadFileContents(AssetManager.getAssetFilepath(SHADER_FOLDER_PATH.resolve(computeShaderCode)));
         try {
             int computeShaderID = createComputeShader(computeShaderCode, programID);
             link(programID, computeShaderID);
