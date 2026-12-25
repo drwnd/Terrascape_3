@@ -17,6 +17,7 @@ import org.lwjgl.opengl.GLDebugMessageCallback;
 import org.lwjgl.stb.STBImageWrite;
 import org.lwjgl.system.MemoryUtil;
 
+import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.file.Path;
@@ -155,9 +156,12 @@ public final class Window {
     }
 
     @MainThread
-    public static String takeScreenShot() {
+    public static Path takeScreenShot() {
+        File screenshotFolder = Path.of("Screenshots").toFile();
+        if (!screenshotFolder.exists() && !screenshotFolder.mkdir()) return null;
+
         String name = new Date().toString().replace(':', '_') + ".png";
-        String filepath = Path.of("Screenshots", name).toString();
+        Path filepath = Path.of("Screenshots", name);
 
         Debug.clearErrors();
         ByteBuffer screenshot = ByteBuffer.allocateDirect(width * height * 3);
@@ -167,8 +171,8 @@ public final class Window {
 
         if (Debug.getError() != GL_NO_ERROR) return null;
         STBImageWrite.stbi_flip_vertically_on_write(true);
-        STBImageWrite.stbi_write_png(filepath, width, height, 3, screenshot, 3 * width);
-        return name;
+        boolean success = STBImageWrite.stbi_write_png(filepath.toString(), width, height, 3, screenshot, 3 * width);
+        return success ? filepath : null;
     }
 
     @MainThread

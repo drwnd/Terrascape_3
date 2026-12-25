@@ -36,6 +36,7 @@ import org.joml.*;
 
 import java.awt.*;
 import java.lang.Math;
+import java.nio.file.Path;
 import java.util.ArrayList;
 
 import static game.utils.Constants.*;
@@ -109,9 +110,10 @@ public final class Renderer extends Renderable {
 
     @MainThread
     public static void takeScreenshot() {
-        String screenshotName = Window.takeScreenShot();
-        if (screenshotName == null) Game.getServer().sendServerMessage("Could not save Screenshot", ColorOption.RED);
-        else Game.getServer().sendServerMessage("Saved Screenshot as " + screenshotName, ColorOption.WHITE);
+        Path screenShotPath = Window.takeScreenShot();
+        if (screenShotPath == null)
+            Game.getServer().sendServerMessage("Could not save Screenshot, maybe missing permissions?", ColorOption.RED);
+        else Game.getServer().sendServerMessage("Saved Screenshot as " + screenShotPath, ColorOption.WHITE);
     }
 
     @MainThread
