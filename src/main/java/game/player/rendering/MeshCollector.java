@@ -22,6 +22,12 @@ public final class MeshCollector {
     }
 
     @MainThread
+    public MeshCollector(MemoryAllocator allocator) {
+        this.allocator = allocator;
+        allocator.clear();
+    }
+
+    @MainThread
     public void uploadMeshes(int maxAmount) {
         Vector3l playerChunkCoordinate = Game.getPlayer().getPosition().getChunkCoordinate();
         int count = 0;
