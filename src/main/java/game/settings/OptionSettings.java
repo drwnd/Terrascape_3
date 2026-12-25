@@ -7,6 +7,7 @@ import core.settings.stand_alones.StandAloneKeySetting;
 
 import game.player.interaction.PlaceMode;
 import game.player.rendering.Camera;
+import game.player.rendering.MeshCollector;
 import game.player.rendering.RenderingOptimizer;
 import game.player.rendering.Skin;
 
@@ -17,7 +18,8 @@ public enum OptionSettings implements OptionSetting {
     PERSPECTIVE(Camera.Perspective.FIRST_PERSON, GLFW_KEY_UNKNOWN, GLFW_KEY_C),
     SKIN(new Skin("Zombie.png")),
     PLACE_MODE(PlaceMode.REPLACE),
-    MOUSE_INVERSION(Camera.MouseInversion.NONE);
+    MOUSE_INVERSION(Camera.MouseInversion.NONE),
+    INITIAL_BUFFER_CAPACITY(MeshCollector.BufferCapacity.MiB_512);
 
     OptionSettings(Option defaultValue) {
         this.defaultValue = defaultValue;

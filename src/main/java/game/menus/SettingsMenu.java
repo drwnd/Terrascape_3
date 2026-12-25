@@ -151,6 +151,7 @@ public final class SettingsMenu extends SettingsRenderable {
         CoreSettingsRenderable section = new CoreSettingsRenderable();
 
         section.addSlider(IntSettings.GENERATION_THREADS);
+        section.addOption(OptionSettings.INITIAL_BUFFER_CAPACITY);
 
         return section;
     }

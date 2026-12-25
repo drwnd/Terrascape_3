@@ -1,10 +1,13 @@
 package game.player.rendering;
 
+import core.language.Translatable;
+import core.settings.optionSettings.Option;
 import core.utils.ArrayQueue;
 import core.utils.Vector3l;
 import core.utils.MainThread;
 
 import game.server.Game;
+import game.settings.OptionSettings;
 import game.utils.ServerThread;
 import game.utils.Utils;
 
@@ -18,7 +21,8 @@ public final class MeshCollector {
 
     @MainThread
     public MeshCollector() {
-        allocator = new MemoryAllocator(1 << 29);
+        BufferCapacity capacity = (BufferCapacity) OptionSettings.INITIAL_BUFFER_CAPACITY.value();
+        allocator = new MemoryAllocator(capacity.capacity);
     }
 
     @MainThread
@@ -212,4 +216,22 @@ public final class MeshCollector {
     private final long[][] isPresent = new long[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD / Long.SIZE];
     private final long[][] isVisible = new long[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD / Long.SIZE];
     private final AtomicLongArray[] isMeshed = getMeshedArray();
+
+    public enum BufferCapacity implements Option, Translatable {
+        MiB_256(1 << 28),
+        MiB_512(1 << 29),
+        GiB_1(1 << 30),
+        GiB_2((1 << 31) - 1);
+
+        BufferCapacity(int capacity) {
+            this.capacity = capacity;
+        }
+
+        @Override
+        public String translationFileName() {
+            return "Capacities";
+        }
+
+        private final int capacity;
+    }
 }
