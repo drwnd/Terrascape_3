@@ -389,20 +389,23 @@ public final class Renderer extends Renderable {
 
         optimizer.computeShadowMappingCommands(shadowLod, sunDirection);
         {
+            int startIndex = optimizer.getOpaqueShadowStartIndex();
             Shader shader = AssetManager.get(Shaders.CHUNK_SHADOW);
             shader.bind();
             shader.setUniform("lodSize", 1 << shadowLod);
             shader.setUniform("projectionViewMatrix", sunMatrices[currentShadowIndex]);
+            shader.setUniform("positionStartIndex", startIndex);
             shader.setUniform("iCameraPosition",
                     cameraPosition.longX & ~CHUNK_SIZE_MASK,
                     cameraPosition.longY & ~CHUNK_SIZE_MASK,
                     cameraPosition.longZ & ~CHUNK_SIZE_MASK);
 
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getShadowPositionBuffer());
             glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getShadowIndirectBuffer());
             glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
-            long start = (long) optimizer.getOpaqueShadowStartIndex() * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
             long drawCount = IntSettings.LOD_COUNT.max() * 3L * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD * 3;
             glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
@@ -431,15 +434,18 @@ public final class Renderer extends Renderable {
         glDepthMask(false);
 
         if (ToggleSettings.GLASS_CASTS_SHADOWS.value()) {
+            int startIndex = optimizer.getGlassShadowStartIndex();
             Shader shader = AssetManager.get(Shaders.GLASS);
             setUpGlassRendering(shader, sunMatrices[currentShadowIndex], cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
             shader.setUniform("lodSize", 1 << shadowLod);
+            shader.setUniform("positionStartIndex", startIndex);
 
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getShadowPositionBuffer());
             glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getShadowIndirectBuffer());
             glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
-            long start = (long) optimizer.getGlassShadowStartIndex() * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
             long drawCount = (1 + IntSettings.LOD_COUNT.max() * 3L) * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD;
             glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);

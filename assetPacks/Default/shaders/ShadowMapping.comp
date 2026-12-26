@@ -28,6 +28,7 @@ const uint GLASS_INDEX = 8;
 
 const int CHUNK_SIZE_BITS = 6;
 const int CHUNK_SIZE_MASK = (1 << CHUNK_SIZE_BITS) - 1;
+const int MAX_VERTEX_POSITION_MASK = 1023;
 
 layout (std430, binding = 0) restrict readonly buffer modelBuffer {
     Model[] models;
@@ -35,8 +36,11 @@ layout (std430, binding = 0) restrict readonly buffer modelBuffer {
 layout (std430, binding = 1) restrict writeonly buffer shadowIndirectBuffer {
     IndirectCommand[] commands;
 };
-layout (binding = 2, offset = 240) uniform atomic_uint opaqueShadowCount;
-layout (binding = 2, offset = 244) uniform atomic_uint glassShadowCount;
+layout (std430, binding = 2) restrict writeonly buffer shadowPositionBuffer {
+    ivec4[] positions;
+};
+layout (binding = 3, offset = 240) uniform atomic_uint opaqueShadowCount;
+layout (binding = 3, offset = 244) uniform atomic_uint glassShadowCount;
 
 uniform int modelBufferSize;
 uniform int shadowLod;
@@ -45,16 +49,18 @@ uniform vec3 sunDirection;
 uniform int opaqueStartIndex;
 uniform int glassStartIndex;
 
-void addOpaqueShadow(int first, int count) {
+void addOpaqueShadow(ivec3 position, int first, int count) {
     if (count == 0) return;
-    uint index = atomicCounterIncrement(opaqueShadowCount);
-    commands[opaqueStartIndex + index] = IndirectCommand(count, 1, first, 0);
+    uint index = opaqueStartIndex + atomicCounterIncrement(opaqueShadowCount);
+    commands[index] = IndirectCommand(count, 1, first, 0);
+    positions[index] = ivec4(position, 0);
 }
 
-void addGlassShadow(int first, int count) {
+void addGlassShadow(ivec3 position, int first, int count) {
     if (count == 0) return;
-    uint index = atomicCounterIncrement(glassShadowCount);
-    commands[glassStartIndex + index] = IndirectCommand(count, 1, first, 0);
+    uint index = glassStartIndex + atomicCounterIncrement(glassShadowCount);
+    commands[index] = IndirectCommand(count, 1, first, 0);
+    positions[index] = ivec4(position, 0);
 }
 
 void main() {
@@ -63,6 +69,9 @@ void main() {
 
     Model model = models[modelIndex];
     int lod = model.chunkX_lod & CHUNK_SIZE_MASK;
+    int chunkX = (model.chunkX_lod & ~CHUNK_SIZE_MASK) >> CHUNK_SIZE_BITS;
+    int chunkY = (model.chunkY) >> CHUNK_SIZE_BITS;
+    int chunkZ = (model.chunkZ) >> CHUNK_SIZE_BITS;
 
     int northIndex = model.first;
     int topIndex = northIndex + model.vertexCounts[NORTH];
@@ -73,11 +82,12 @@ void main() {
     int sidesIndex = eastIndex + model.vertexCounts[EAST];
     int transparentIndex = sidesIndex + model.vertexCounts[SIDES];
     int glassIndex = transparentIndex + model.vertexCounts[TRANSPARENT_INDEX];
+    ivec3 position = ivec3(chunkX, chunkY, chunkZ) << CHUNK_SIZE_BITS & ~MAX_VERTEX_POSITION_MASK;
 
     if (lod == shadowLod) {
-        addOpaqueShadow(sunDirection.x > 0.0F ? westIndex : eastIndex, model.vertexCounts[sunDirection.x > 0.0F ? WEST : EAST]);
-        addOpaqueShadow(sunDirection.y > 0.0F ? topIndex : bottomIndex, model.vertexCounts[sunDirection.y > 0.0F ? TOP : BOTTOM]);
-        addOpaqueShadow(sunDirection.z > 0.0F ? northIndex : southIndex, model.vertexCounts[sunDirection.z > 0.0F ? NORTH : SOUTH]);
-        addGlassShadow(glassIndex, model.vertexCounts[GLASS_INDEX]);
+        addOpaqueShadow(position, sunDirection.x > 0.0F ? westIndex : eastIndex, model.vertexCounts[sunDirection.x > 0.0F ? WEST : EAST]);
+        addOpaqueShadow(position, sunDirection.y > 0.0F ? topIndex : bottomIndex, model.vertexCounts[sunDirection.y > 0.0F ? TOP : BOTTOM]);
+        addOpaqueShadow(position, sunDirection.z > 0.0F ? northIndex : southIndex, model.vertexCounts[sunDirection.z > 0.0F ? NORTH : SOUTH]);
+        addGlassShadow(position, glassIndex, model.vertexCounts[GLASS_INDEX]);
     }
 }

@@ -65,6 +65,10 @@ public final class RenderingOptimizer {
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, positionBuffer);
         glBufferData(GL_SHADER_STORAGE_BUFFER, (long) LOD_COUNT * CHUNKS_PER_LOD * POSITION_SIZE * Model.SECTION_COUNT, GL_DYNAMIC_DRAW);
 
+        shadowPositionBuffer = glGenBuffers();
+        glBindBuffer(GL_SHADER_STORAGE_BUFFER, shadowPositionBuffer);
+        glBufferData(GL_SHADER_STORAGE_BUFFER, (long) CHUNKS_PER_LOD * POSITION_SIZE * 4, GL_DYNAMIC_DRAW);
+
         visibilityBitsBuffer = glGenBuffers();
         glBindBuffer(GL_SHADER_STORAGE_BUFFER, visibilityBitsBuffer);
         glBufferData(GL_SHADER_STORAGE_BUFFER, (long) LOD_COUNT * LONGS_PER_LOD * Long.BYTES, GL_DYNAMIC_DRAW);
@@ -127,8 +131,8 @@ public final class RenderingOptimizer {
 
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, modelBuffer);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, shadowIndirectBuffer);
-        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 2, atomicCounterBuffer);
-        //TODO position buffer
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, shadowPositionBuffer);
+        glBindBufferBase(GL_ATOMIC_COUNTER_BUFFER, 3, atomicCounterBuffer);
 
         int groupCount = modelBufferSize / 64 + ((modelBufferSize & 63) == 0 ? 0 : 1);
         glDispatchCompute(groupCount, 1, 1);
@@ -213,6 +217,11 @@ public final class RenderingOptimizer {
         return positionBuffer;
     }
 
+    @MainThread
+    public int getShadowPositionBuffer() {
+        return shadowPositionBuffer;
+    }
+
     public int getOpaqueStartIndex() {
         return 0;
     }
@@ -253,7 +262,7 @@ public final class RenderingOptimizer {
         glDeleteBuffers(new int[]{
                 modelBuffer, atomicCounterBuffer, positionBuffer,
                 visibilityBitsBuffer, lodBorderBitsBuffer,
-                indirectBuffer, shadowIndirectBuffer,
+                indirectBuffer, shadowIndirectBuffer, shadowPositionBuffer,
                 AABBBuffer, AABBIndirectBuffer
         });
     }
@@ -594,7 +603,7 @@ public final class RenderingOptimizer {
     private int modelBufferSize = 0;
     private final int modelBuffer, atomicCounterBuffer, positionBuffer;
     private final int visibilityBitsBuffer, lodBorderBitsBuffer;
-    private final int indirectBuffer, shadowIndirectBuffer;
+    private final int indirectBuffer, shadowIndirectBuffer, shadowPositionBuffer;
     private final int AABBBuffer, AABBIndirectBuffer;
 
     private final MeshCollector meshCollector;
