@@ -27,8 +27,10 @@ public enum Shaders implements ShaderIdentifier {
     MODEL_SHADOW("Model.vert", "Null.frag"),
 
     CULLING_OCCLUSION_CULLING_DISABLED("CullingOcclusionCullingDisabled.comp"),
-    CULLING_OCCLUSION_CULLING_ACTIVE("CullingOcclusionCullingActive.comp"),
+    CULLING_OCCLUSION_CULLING_NORMAL("CullingOcclusionCullingNormal.comp"),
+    CULLING_OCCLUSION_CULLING_AGGRESSIVE("CullingOcclusionCullingActive.comp"),
     SHADOW_MAPPING("ShadowMapping.comp"),
+    POPULATE_OCCLUDERS("PopulateOccluders.comp"),
     AABB_COMMANDS("GenerateAABBCommands.comp"),
 
     SSAO(() -> new GuiShader("Gui.vert", "SSAO.frag", "SSAO")),
