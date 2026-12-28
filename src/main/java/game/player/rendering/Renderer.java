@@ -940,7 +940,10 @@ public final class Renderer extends Renderable {
         setUpVolumeRendering(cameraPosition, projectionViewMatrix, shader);
 
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, optimizer.getAABBBuffer());
-        glDrawArrays(GL_TRIANGLES, 0, optimizer.getOccluderCount() * RenderingOptimizer.AABB_VERTEX_COUNT);
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getAABBIndirectBuffer());
+
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
+        glDrawArraysIndirect(GL_TRIANGLES, (long) IntSettings.LOD_COUNT.max() * RenderingOptimizer.INDIRECT_COMMAND_SIZE);
     }
 
     @MainThread

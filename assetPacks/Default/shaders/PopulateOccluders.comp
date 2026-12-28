@@ -52,12 +52,12 @@ layout (std430, binding = 3) restrict writeonly buffer AABBBuffer {
 layout (std430, binding = 4) restrict readonly buffer OccluderBuffer {
     AABB[] occluders;
 };
-layout (binding = 4, offset = 252) uniform atomic_uint counter;
+layout (binding = 5, offset = 248) uniform atomic_uint counter;
 
 uniform ivec3 iCameraPosition;
 uniform int modelBufferSize;
 uniform int chunksPerLod;
-uniform int chunksPerLodBits;
+uniform int renderedWorldWidthBits;
 uniform int startIndex;
 
 uniform vec4 nx;
@@ -99,20 +99,20 @@ bool isInFrustum(int lod, int chunkX, int chunkY, int chunkZ, int xs, int ys, in
 }
 
 int getChunkIndex(int chunkX, int chunkY, int chunkZ) {
-    int widthMask = chunksPerLod - 1;
+    int widthMask = (1 << renderedWorldWidthBits) - 1;
 
     chunkX &= widthMask;
     chunkY &= widthMask;
     chunkZ &= widthMask;
 
-    return ((chunkX << chunksPerLodBits) + chunkZ << chunksPerLodBits) + chunkY;
+    return ((chunkX << renderedWorldWidthBits) + chunkZ << renderedWorldWidthBits) + chunkY;
 }
 
 void addIfBitSet(int lod, int chunkX, int chunkY, int chunkZ) {
     int chunkIndex = lod * chunksPerLod + getChunkIndex(chunkX, chunkY, chunkZ);
-    int inIntIndex = chunkIndex & 31;
-    int bits = atomicAnd(occluderBits[chunkIndex >> 5], ~inIntIndex);
-    if ((bits & inIntIndex) == 0) return;
+    int indexMask = 1 << (chunkIndex & 31);
+    int bits = atomicAnd(occluderBits[chunkIndex >> 5], ~indexMask);
+    if ((bits & indexMask) == 0) return;
 
     AABB occluder = occluders[chunkIndex];
     uint index = startIndex + atomicCounterIncrement(counter);

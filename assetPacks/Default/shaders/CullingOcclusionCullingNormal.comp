@@ -64,7 +64,7 @@ uniform ivec3 cameraChunkPosition;
 uniform ivec3 iCameraPosition;
 uniform int modelBufferSize;
 uniform int chunksPerLod;
-uniform int chunksPerLodBits;
+uniform int renderedWorldWidthBits;
 
 uniform int opaqueStartIndex;
 uniform int transparentStartIndex;
@@ -126,28 +126,28 @@ AABB extract(int xs, int ys, int zs, ivec3 total, int lod) {
 }
 
 int getChunkIndex(int chunkX, int chunkY, int chunkZ) {
-    int widthMask = chunksPerLod - 1;
+    int widthMask = (1 << renderedWorldWidthBits) - 1;
 
     chunkX &= widthMask;
     chunkY &= widthMask;
     chunkZ &= widthMask;
 
-    return ((chunkX << chunksPerLodBits) + chunkZ << chunksPerLodBits) + chunkY;
+    return ((chunkX << renderedWorldWidthBits) + chunkZ << renderedWorldWidthBits) + chunkY;
 }
 
-void setOccluderBit(int chunkX, int chunkY, int chunkZ) {
-    int chunkIndex = getChunkIndex(chunkX, chunkY, chunkZ);
+void setOccluderBit(int lod, int chunkX, int chunkY, int chunkZ) {
+    int chunkIndex = lod * chunksPerLod + getChunkIndex(chunkX, chunkY, chunkZ);
     atomicOr(occluderBits[chunkIndex >> 5], 1 << (chunkIndex & 31));
 }
 
-void setOccluderBits(int chunkX, int chunkY, int chunkZ) {
-    setOccluderBit(chunkX, chunkY, chunkZ);
-    setOccluderBit(chunkX, chunkY, chunkZ + 1);
-    setOccluderBit(chunkX, chunkY, chunkZ - 1);
-    setOccluderBit(chunkX, chunkY + 1, chunkZ);
-    setOccluderBit(chunkX, chunkY - 1, chunkZ);
-    setOccluderBit(chunkX + 1, chunkY, chunkZ);
-    setOccluderBit(chunkX - 1, chunkY, chunkZ);
+void setOccluderBits(int lod, int chunkX, int chunkY, int chunkZ) {
+    setOccluderBit(lod, chunkX, chunkY, chunkZ);
+    setOccluderBit(lod, chunkX, chunkY, chunkZ + 1);
+    setOccluderBit(lod, chunkX, chunkY, chunkZ - 1);
+    setOccluderBit(lod, chunkX, chunkY + 1, chunkZ);
+    setOccluderBit(lod, chunkX, chunkY - 1, chunkZ);
+    setOccluderBit(lod, chunkX + 1, chunkY, chunkZ);
+    setOccluderBit(lod, chunkX - 1, chunkY, chunkZ);
 }
 
 bool shouldForceVisible(int chunkX, int chunkY, int chunkZ, int lod) {
@@ -190,7 +190,7 @@ void main() {
     int chunkZ = (model.chunkZ) >> CHUNK_SIZE_BITS;
 
     if (!isInFrustum(lod, chunkX, chunkY, chunkZ, model.AABBXs, model.AABBYs, model.AABBZs)) return;
-    setOccluderBits(chunkX, chunkY, chunkZ);
+    setOccluderBits(lod, chunkX, chunkY, chunkZ);
 
     ivec3 total = ivec3(
     chunkX << CHUNK_SIZE_BITS + lod,
