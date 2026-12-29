@@ -157,17 +157,14 @@ public final class RenderingOptimizer {
         model.addGPUData(data);
         int lod = model.lod(), chunkIndex = model.chunkIndex(), modelIndex = modelIndices[lod][chunkIndex];
 
-        if (previousModel != null && modelIndex != -1)
-            glNamedBufferSubData(modelBuffer, (long) modelIndex * MODEL_SIZE, intoDirectBuffer(data));
-        else {
-            glNamedBufferSubData(modelBuffer, (long) modelBufferSize * MODEL_SIZE, intoDirectBuffer(data));
-            modelIndices[lod][chunkIndex] = modelBufferSize;
-            reverseModelIndices[modelBufferSize] = lod << 27 | chunkIndex;
-            currentChunkCoords[lod][chunkIndex * 3 + 0] = model.chunkX();
-            currentChunkCoords[lod][chunkIndex * 3 + 1] = model.chunkY();
-            currentChunkCoords[lod][chunkIndex * 3 + 2] = model.chunkZ();
-            modelBufferSize++;
-        }
+        if (previousModel == null || modelIndex == -1) modelIndex = modelBufferSize++;
+        glNamedBufferSubData(modelBuffer, (long) modelIndex * MODEL_SIZE, intoDirectBuffer(data));
+
+        modelIndices[lod][chunkIndex] = modelIndex;
+        reverseModelIndices[modelIndex] = lod << 27 | chunkIndex;
+        currentChunkCoords[lod][chunkIndex * 3 + 0] = model.chunkX();
+        currentChunkCoords[lod][chunkIndex * 3 + 1] = model.chunkY();
+        currentChunkCoords[lod][chunkIndex * 3 + 2] = model.chunkZ();
     }
 
     @MainThread

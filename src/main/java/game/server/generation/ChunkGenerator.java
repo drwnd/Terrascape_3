@@ -285,6 +285,7 @@ public final class ChunkGenerator {
         }
     }
 
+    @ServerThread
     private static void handleMeshResult(Mesh[] meshes, MeshCollector meshCollector) {
         if (meshes == null) return;
         for (Mesh mesh : meshes) {
@@ -294,6 +295,7 @@ public final class ChunkGenerator {
         }
     }
 
+    @ServerThread
     private void handleChunkResult(int lod, int index, Chunk[] chunks, World world) {
         if (chunks == null) return;
         chunksValid[lod][index] = true;

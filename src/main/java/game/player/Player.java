@@ -59,8 +59,7 @@ public final class Player extends Entity {
         particleCollector.unloadParticleEffects(currentGameTick);
         particleCollector.uploadParticleEffects(currentGameTick);
         particleCollector.clearToBufferParticleEffects();
-        meshCollector.uploadMeshes(1000);
-        meshCollector.deleteOldMeshes();
+        meshCollector.updateFrame();
 
         synchronized (this) {
             camera.rotate(input.getCursorMovement());

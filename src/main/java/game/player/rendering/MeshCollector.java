@@ -32,6 +32,14 @@ public final class MeshCollector {
     }
 
     @MainThread
+    public void updateFrame() {
+        synchronized (this) {
+            deleteOldMeshes();
+            uploadMeshes(1000);
+        }
+    }
+
+    @MainThread
     public void uploadMeshes(int maxAmount) {
         Vector3l playerChunkCoordinate = Game.getPlayer().getPosition().getChunkCoordinate();
         int count = 0;
@@ -48,26 +56,10 @@ public final class MeshCollector {
                 if (++count > maxAmount) break;
             }
         }
+        if (count != 0) glMemoryBarrier(GL_ALL_BARRIER_BITS);
     }
 
-    @MainThread
-    public void deleteOldMeshes() {
-        RenderingOptimizer optimizer = Game.getPlayer().getRenderer().getRenderingOptimizer();
-        synchronized (this) {
-            for (Model model : toDeleteModels) {
-                allocator.memFree(model.bufferOrStart());
-                optimizer.resetModelData(model);
-                int chunkIndex = model.chunkIndex();
-                if (getModel(chunkIndex, model.lod()) == model) {
-                    setModel(null, chunkIndex, model.lod());
-                    setPresent(false, chunkIndex, model.lod());
-                    setVisible(false, chunkIndex, model.lod());
-                }
-            }
-            toDeleteModels.clear();
-        }
-    }
-
+    @ServerThread
     public void queueMesh(Mesh mesh) {
         synchronized (this) {
             meshQueue.enqueue(mesh);
@@ -139,6 +131,23 @@ public final class MeshCollector {
     @MainThread
     public void copyVisibilityBits(long[] destination, int lod) {
         System.arraycopy(isVisible[lod], 0, destination, 0, isVisible[lod].length);
+    }
+
+
+    @MainThread
+    private void deleteOldMeshes() {
+        RenderingOptimizer optimizer = Game.getPlayer().getRenderer().getRenderingOptimizer();
+        for (Model model : toDeleteModels) {
+            int chunkIndex = model.chunkIndex();
+            if (getModel(chunkIndex, model.lod()) != model) continue;
+            allocator.memFree(model.bufferOrStart());
+            optimizer.resetModelData(model);
+            setModel(null, chunkIndex, model.lod());
+            setPresent(false, chunkIndex, model.lod());
+            setVisible(false, chunkIndex, model.lod());
+        }
+        if (!toDeleteModels.isEmpty()) glMemoryBarrier(GL_ALL_BARRIER_BITS);
+        toDeleteModels.clear();
     }
 
     @MainThread

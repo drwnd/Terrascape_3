@@ -440,6 +440,7 @@ public final class Renderer extends Renderable {
             long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
             long drawCount = (1 + IntSettings.LOD_COUNT.max() * 3L) * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD;
+            glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
             glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
 
@@ -463,6 +464,7 @@ public final class Renderer extends Renderable {
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
 
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getPositionBuffer());
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
@@ -637,6 +639,7 @@ public final class Renderer extends Renderable {
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
 
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getPositionBuffer());
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
@@ -687,6 +690,7 @@ public final class Renderer extends Renderable {
         Shader shader = AssetManager.get(Shaders.GLASS);
         setUpGlassRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
 
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getPositionBuffer());
         glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
