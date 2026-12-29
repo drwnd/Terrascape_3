@@ -19,7 +19,7 @@ public enum OptionSettings implements OptionSetting {
     SKIN(new Skin("Zombie.png")),
     PLACE_MODE(PlaceMode.REPLACE),
     MOUSE_INVERSION(Camera.MouseInversion.NONE),
-    INITIAL_BUFFER_CAPACITY(MeshCollector.BufferCapacity.MiB_512);
+    INITIAL_BUFFER_CAPACITY(MeshCollector.BufferCapacity.MIB_512);
 
     OptionSettings(Option defaultValue) {
         this.defaultValue = defaultValue;

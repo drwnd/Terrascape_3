@@ -81,6 +81,7 @@ public final class SettingsMenu extends SettingsRenderable {
         section.addSlider(FloatSettings.FOV);
         section.addSlider(IntSettings.RENDER_DISTANCE);
         section.addSlider(IntSettings.LOD_COUNT);
+        section.addSlider(CoreIntSettings.TARGET_FPS);
         section.addSlider(FloatSettings.NIGHT_BRIGHTNESS);
         section.addOption(OptionSettings.PERSPECTIVE);
         section.addSlider(FloatSettings.CROSSHAIR_SIZE);
@@ -168,7 +169,6 @@ public final class SettingsMenu extends SettingsRenderable {
         section.addToggle(ToggleSettings.NO_CLIP);
         section.addToggle(ToggleSettings.CULLING_COMPUTATION);
         section.addToggle(ToggleSettings.X_RAY);
-        section.addToggle(CoreToggleSettings.V_SYNC);
         section.addToggle(CoreToggleSettings.ENABLE_OPENGL_DEBUG_CONTEXT);
         section.addToggle(ToggleSettings.RENDER_OCCLUDERS);
         section.addToggle(ToggleSettings.RENDER_OCCLUDEES);

@@ -104,12 +104,6 @@ public final class MeshCollector {
     }
 
     @MainThread
-    public void removeNotPresentBits(long[] bits, int lod) {
-        long[] presentBits = isPresent[lod];
-        for (int bitsIndex = 0; bitsIndex < presentBits.length; bitsIndex++) bits[bitsIndex] &= presentBits[bitsIndex];
-    }
-
-    @MainThread
     public boolean isVisible(int chunkIndex, int lod) {
         return (isVisible[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
     }
@@ -218,10 +212,10 @@ public final class MeshCollector {
     private final AtomicLongArray[] isMeshed = getMeshedArray();
 
     public enum BufferCapacity implements Option, Translatable {
-        MiB_256(1 << 28),
-        MiB_512(1 << 29),
-        GiB_1(1 << 30),
-        GiB_2((1 << 31) - 1);
+        MIB_256(1 << 28),
+        MIB_512(1 << 29),
+        GIB_1(1 << 30),
+        GIB_2((1 << 31) - 1);
 
         BufferCapacity(int capacity) {
             this.capacity = capacity;

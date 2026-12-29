@@ -11,7 +11,6 @@ import core.rendering_api.shaders.Shader;
 import core.rendering_api.shaders.TextShader;
 import core.settings.CoreFloatSettings;
 import core.settings.CoreOptionSettings;
-import core.settings.CoreToggleSettings;
 import core.settings.optionSettings.ColorOption;
 import core.settings.optionSettings.FontOption;
 import core.utils.MainThread;
@@ -41,7 +40,6 @@ import java.util.ArrayList;
 
 import static game.utils.Constants.*;
 import static org.lwjgl.opengl.GL46.*;
-import static org.lwjgl.glfw.GLFW.*;
 
 public final class Renderer extends Renderable {
 
@@ -328,12 +326,6 @@ public final class Renderer extends Renderable {
         glDisable(GL_BLEND);
         glDisable(GL_DITHER);
         glPolygonMode(GL_FRONT_AND_BACK, ToggleSettings.X_RAY.value() ? GL_LINE : GL_FILL);
-        if (vSync != CoreToggleSettings.V_SYNC.value()) {
-            vSync = CoreToggleSettings.V_SYNC.value();
-            boolean adaptiveVSyncSupported = glfwExtensionSupported("WGL_EXT_swap_control_tear") || glfwExtensionSupported("GLX_EXT_swap_control_tear");
-            int vSyncSwapInterval = adaptiveVSyncSupported ? -1 : 1;
-            glfwSwapInterval(vSync ? vSyncSwapInterval : 0);
-        }
 
         float crosshairSize = FloatSettings.CROSSHAIR_SIZE.value();
         crosshair.setOffsetToParent(0.5F - crosshairSize * 0.5F, 0.5F - crosshairSize * 0.5F * Window.getAspectRatio());
@@ -1169,7 +1161,6 @@ public final class Renderer extends Renderable {
 
     private long currentGameTick;
     private float gameTickFraction, renderTime;
-    private boolean vSync = true;
     private ArrayList<ChatMessage> messages = new ArrayList<>();
     private RenderingOptimizer optimizer;
     private final ArrayList<Long> frameTimes = new ArrayList<>();

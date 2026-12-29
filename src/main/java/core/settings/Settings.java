@@ -16,7 +16,7 @@ public final class Settings {
     static {
         settings = new ArrayList<>();
         settingTokens = loadSettingsFile();
-        registerSettingsEnums(CoreFloatSettings.class, CoreKeySettings.class, CoreToggleSettings.class, CoreOptionSettings.class);
+        registerSettingsEnums(CoreFloatSettings.class, CoreKeySettings.class, CoreToggleSettings.class, CoreOptionSettings.class, CoreIntSettings.class);
         registerSettings(List.of(new AssetPackSetting()));
     }
 
@@ -83,8 +83,8 @@ public final class Settings {
                 if (tokens.length != 2) continue;
                 try {
                     if (setting.setIfPresent(tokens[0], tokens[1])) break;
-                } catch (Exception _) {
-
+                } catch (Exception exception) {
+                    Debug.err(exception);
                 }
             }
     }

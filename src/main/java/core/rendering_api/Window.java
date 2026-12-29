@@ -3,6 +3,7 @@ package core.rendering_api;
 import core.assets.AssetManager;
 import core.renderables.Renderable;
 import core.settings.CoreFloatSettings;
+import core.settings.CoreIntSettings;
 import core.settings.CoreToggleSettings;
 import core.settings.Settings;
 import core.sound.Sound;
@@ -62,68 +63,12 @@ public final class Window {
     }
 
     @MainThread
-    private static void createWindow(String title) {
-        glfwDefaultWindowHints();
-        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-        glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
-        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
-        if (CoreToggleSettings.ENABLE_OPENGL_DEBUG_CONTEXT.value()) glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
-
-        GLFWVidMode vidMode = glfwGetVideoMode(glfwGetPrimaryMonitor());
-        if (vidMode == null) throw new RuntimeException("Could not get video mode");
-
-        if (maximized) {
-            window = glfwCreateWindow(vidMode.width(), vidMode.height(), title, glfwGetPrimaryMonitor(), MemoryUtil.NULL);
-            width = vidMode.width();
-            height = vidMode.height();
-        } else {
-            width = vidMode.width() / 2;
-            height = vidMode.height() / 2;
-            window = glfwCreateWindow(width, height, title, MemoryUtil.NULL, MemoryUtil.NULL);
-            glfwSetWindowPos(window, (vidMode.width() - width) / 2, (vidMode.height() - height) / 2);
-        }
-
-        if (window == MemoryUtil.NULL) throw new RuntimeException("Failed to create GLFW window");
-
-        close(glfwSetFramebufferSizeCallback(window, (long _, int width, int height) -> {
-            try {
-                Window.width = width;
-                Window.height = height;
-                Vector2i size = new Vector2i(width, height);
-                for (Renderable renderable : renderablesStack) renderable.resize(size, 1.0F, 1.0F);
-            } catch (Exception exception) {
-                handleException(exception);
-            }
-        }));
-
-        glfwMakeContextCurrent(window);
-        glfwShowWindow(window);
-        glfwSwapInterval(1);
-    }
-
-    @MainThread
-    private static void handleException(Exception exception) {
-        CrashAction action = crashCallback.notify(exception);
-        switch (action) {
-            case PRINT -> Debug.err(exception);
-            case CLOSE -> glfwSetWindowShouldClose(window, true);
-            case THROW -> throw new RuntimeException(exception);
-            case PRINT_AND_CLOSE -> {
-                Debug.err(exception);
-                glfwSetWindowShouldClose(window, true);
-            }
-        }
-    }
-
-    @MainThread
     public static void renderLoop() {
         while (!glfwWindowShouldClose(window)) {
             if (renderablesStack.isEmpty()) throw new IllegalStateException("You must push a Renderable to render things.");
             try {
                 long start = System.nanoTime();
+                if (vSync != (CoreIntSettings.TARGET_FPS.value() == CoreIntSettings.TARGET_FPS.min())) setSwapInterval();
 
                 glViewport(0, 0, width, height);
                 glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
@@ -135,6 +80,7 @@ public final class Window {
                 glfwSwapBuffers(window);
                 glfwPollEvents();
                 AssetManager.deletePending();
+                waitForCustomFramerate(start);
             } catch (Exception exception) {
                 handleException(exception);
             }
@@ -291,6 +237,91 @@ public final class Window {
     }
 
 
+    @MainThread
+    private static void createWindow(String title) {
+        glfwDefaultWindowHints();
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+        if (CoreToggleSettings.ENABLE_OPENGL_DEBUG_CONTEXT.value()) glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+
+        GLFWVidMode vidMode = glfwGetVideoMode(glfwGetPrimaryMonitor());
+        if (vidMode == null) throw new RuntimeException("Could not get video mode");
+
+        if (maximized) {
+            window = glfwCreateWindow(vidMode.width(), vidMode.height(), title, glfwGetPrimaryMonitor(), MemoryUtil.NULL);
+            width = vidMode.width();
+            height = vidMode.height();
+        } else {
+            width = vidMode.width() / 2;
+            height = vidMode.height() / 2;
+            window = glfwCreateWindow(width, height, title, MemoryUtil.NULL, MemoryUtil.NULL);
+            glfwSetWindowPos(window, (vidMode.width() - width) / 2, (vidMode.height() - height) / 2);
+        }
+
+        if (window == MemoryUtil.NULL) throw new RuntimeException("Failed to create GLFW window");
+
+        close(glfwSetFramebufferSizeCallback(window, (long _, int width, int height) -> {
+            try {
+                Window.width = width;
+                Window.height = height;
+                Vector2i size = new Vector2i(width, height);
+                for (Renderable renderable : renderablesStack) renderable.resize(size, 1.0F, 1.0F);
+            } catch (Exception exception) {
+                handleException(exception);
+            }
+        }));
+
+        glfwMakeContextCurrent(window);
+        glfwShowWindow(window);
+        setSwapInterval();
+    }
+
+    @MainThread
+    private static void handleException(Exception exception) {
+        CrashAction action = crashCallback.notify(exception);
+        switch (action) {
+            case PRINT -> Debug.err(exception);
+            case CLOSE -> glfwSetWindowShouldClose(window, true);
+            case THROW -> throw new RuntimeException(exception);
+            case PRINT_AND_CLOSE -> {
+                Debug.err(exception);
+                glfwSetWindowShouldClose(window, true);
+            }
+        }
+    }
+
+    @MainThread
+    private static void setSwapInterval() {
+        vSync = CoreIntSettings.TARGET_FPS.value() == CoreIntSettings.TARGET_FPS.min();
+        boolean adaptiveVSyncSupported = glfwExtensionSupported("WGL_EXT_swap_control_tear") || glfwExtensionSupported("GLX_EXT_swap_control_tear");
+        int vSyncSwapInterval = adaptiveVSyncSupported ? -1 : 1;
+        glfwSwapInterval(vSync ? vSyncSwapInterval : 0);
+    }
+
+    @MainThread
+    private static void waitForCustomFramerate(long frameStart) {
+        int targetPFS = CoreIntSettings.TARGET_FPS.value();
+        if (vSync || targetPFS == CoreIntSettings.TARGET_FPS.min() || targetPFS == CoreIntSettings.TARGET_FPS.max()) return;
+
+        long targetFrameTime = 1_000_000_000L / targetPFS;
+        long currentFrameTime = System.nanoTime() - frameStart;
+        if (currentFrameTime > targetFrameTime) return;
+
+        long toWaitMillis = (targetFrameTime - currentFrameTime) / 1_000_000;
+        int toWaitNanos = (int) ((targetFrameTime - currentFrameTime) % 1_000_000) / 2;
+        try {
+            Thread.sleep(toWaitMillis, toWaitNanos);
+        } catch (InterruptedException _) {
+
+        }
+        long targetFrameEndTime = frameStart + targetFrameTime;
+        while (System.nanoTime() < targetFrameEndTime) ;
+    }
+
     private static void close(AutoCloseable autoCloseable) {
         if (autoCloseable != null) {
             try {
@@ -317,7 +348,7 @@ public final class Window {
 
     private static int width, height;
     private static long window;
-    private static boolean maximized;
+    private static boolean maximized, vSync = true;
     private static long frameTime = 0L;
 
     private static Input input = standardInput;
