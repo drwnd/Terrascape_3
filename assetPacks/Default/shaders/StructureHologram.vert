@@ -7,7 +7,7 @@ flat out vec3 normal;
 flat out int textureData;
 
 struct Vertex {
-    int x, y, z;
+    int positionData;
     int textureData;
 };
 
@@ -31,6 +31,8 @@ const int WEST = 2;
 const int SOUTH = 3;
 const int BOTTOM = 4;
 const int EAST = 5;
+const int MAX_VERTEX_POSITION_BITS = 10;
+const int MAX_VERTEX_POSITION_MASK = (1 << MAX_VERTEX_POSITION_BITS) - 1;
 
 vec3 getFacePositions(int side, int currentVertexId, int faceSize1, int faceSize2) {
     vec3 currentVertexOffset = vec3(FACE_POSITIONS[currentVertexId].xy, 1);
@@ -59,9 +61,9 @@ void main() {
     int offsetY = (gl_InstanceID / countX % countY);
     int offsetZ = (gl_InstanceID / countX / countY % countZ);
 
-    int x = currentVertex.x;
-    int y = currentVertex.y;
-    int z = currentVertex.z;
+    int x = currentVertex.positionData >> MAX_VERTEX_POSITION_BITS * 2 & MAX_VERTEX_POSITION_MASK;
+    int y = currentVertex.positionData >> MAX_VERTEX_POSITION_BITS & MAX_VERTEX_POSITION_MASK;
+    int z = currentVertex.positionData & MAX_VERTEX_POSITION_MASK;
     int side = currentVertex.textureData >> 8 & 7;
 
     int faceSize1 = (currentVertex.textureData >> 17 & 63) + 1;
