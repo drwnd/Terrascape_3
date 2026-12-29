@@ -32,5 +32,5 @@ void main() {
     counters[MAX_LOD_COUNT + lod] = count;
     counters[MAX_LOD_COUNT * 2 + lod] = count;
     commands[lod] = IndirectCommand(count * AABB_VERTEX_COUNT, 1, lod * chunksPerLod * AABB_VERTEX_COUNT, 0);
-    if (lod == 0) commands[OCCLUDER_INDEX] = IndirectCommand(counters[MAX_LOD_COUNT * 3 + 3] * AABB_VERTEX_COUNT, 1, 0, 0);
+    if (lod == 0) commands[OCCLUDER_INDEX] = IndirectCommand(counters[MAX_LOD_COUNT * 3 + 2] * AABB_VERTEX_COUNT, 1, 0, 0);
 }

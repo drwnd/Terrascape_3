@@ -25,12 +25,13 @@ public final class AABB {
     }
 
 
-    public void putData(int[] aabbs, long totalX, long totalY, long totalZ, int lod, int occluderIndex) {
-        int intIndex = occluderIndex * RenderingOptimizer.AABB_INT_SIZE;
-        aabbs[intIndex + 0] = (int) totalX + (minX << lod);
-        aabbs[intIndex + 1] = (int) totalY + (minY << lod);
-        aabbs[intIndex + 2] = (int) totalZ + (minZ << lod);
-        aabbs[intIndex + 3] = lod << 21 | Math.max(0, maxX + 1 - minX) << 14 | Math.max(0, maxY + 1 - minY) << 7 | Math.max(0, maxZ + 1 - minZ);
+    public int[] getData(long totalX, long totalY, long totalZ, int lod) {
+        int[] data = new int[RenderingOptimizer.AABB_INT_SIZE];
+        data[0] = (int) totalX + (minX << lod);
+        data[1] = (int) totalY + (minY << lod);
+        data[2] = (int) totalZ + (minZ << lod);
+        data[3] = lod << 21 | Math.max(0, maxX + 1 - minX) << 14 | Math.max(0, maxY + 1 - minY) << 7 | Math.max(0, maxZ + 1 - minZ);
+        return data;
     }
 
     public boolean intersects(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
