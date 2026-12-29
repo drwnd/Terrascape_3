@@ -87,20 +87,13 @@ public final class StructureDisplay extends UiButton {
 
         Shader shader = AssetManager.get(Shaders.OPAQUE_GEOMETRY);
         Renderer.setupOpaqueRendering(shader, matrix, 0, 0, 0, 1.0F);
-        shader.setUniform("cameraPosition", 0.0F, 0.0F, 0.0F);
-        shader.setUniform("flags", 0);
-        shader.setUniform("positionStartIndex", -1);
         renderOpaqueModel(model, shader);
 
         shader = AssetManager.get(Shaders.TRANSPARENT);
         Renderer.setUpTransparentRendering(shader, matrix, 0, 0, 0, 1.0F);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        shader.setUniform("flags", 8);
-        shader.setUniform("positionStartIndex", -1);
         renderTransparentModel(model, shader);
 
         shader = AssetManager.get(Shaders.GLASS);
-        shader.setUniform("positionStartIndex", -1);
         Renderer.setUpGlassRendering(shader, matrix, 0, 0, 0);
         renderGlassModel(model, shader);
         glDepthMask(true);
@@ -127,12 +120,16 @@ public final class StructureDisplay extends UiButton {
     private static void renderOpaqueModel(Model model, Shader shader) {
         if (model.isOpaqueEmpty()) return;
 
+        shader.setUniform("cameraPosition", 0.0F, 0.0F, 0.0F);
+        shader.setUniform("flags", 0);
+        shader.setUniform("positionStartIndex", -1);
         shader.setUniform("lodSize", 1);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, model.bufferOrStart());
+
         int[] indices = new int[6], vertexCounts = new int[6];
         System.arraycopy(model.indices(), 0, indices, 0, indices.length);
         System.arraycopy(model.vertexCounts(), 0, vertexCounts, 0, vertexCounts.length);
 
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, model.bufferOrStart());
         glMultiDrawArrays(GL_TRIANGLES, indices, vertexCounts);
     }
 
@@ -142,6 +139,10 @@ public final class StructureDisplay extends UiButton {
 
         shader.setUniform("cameraPosition", 3000.0F, 4000.0F, 2000.0F);
         shader.setUniform("lodSize", 1);
+        shader.setUniform("flags", 8);
+        shader.setUniform("positionStartIndex", -1);
+
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, model.bufferOrStart());
         glDrawArrays(GL_TRIANGLES, model.indices()[TRANSPARENT_INDEX], model.vertexCounts()[TRANSPARENT_INDEX]);
     }
@@ -151,6 +152,8 @@ public final class StructureDisplay extends UiButton {
         if (model.isGlassEmpty()) return;
 
         shader.setUniform("lodSize", 1);
+        shader.setUniform("positionStartIndex", -1);
+
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, model.bufferOrStart());
         glDrawArrays(GL_TRIANGLES, model.indices()[GLASS_INDEX], model.vertexCounts()[GLASS_INDEX]);
     }
