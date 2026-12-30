@@ -14,6 +14,7 @@ import core.sound.Sound;
 import core.utils.MathUtils;
 import core.utils.StringGetter;
 import core.utils.Vector3l;
+import core.utils.MainThread;
 
 import game.player.interaction.VoxelTarget;
 import game.server.Chunk;
@@ -22,7 +23,7 @@ import game.server.Server;
 import game.server.generation.MapSample;
 import game.server.generation.WorldGeneration;
 import game.settings.DebugScreenOptions;
-import core.utils.MainThread;
+import game.settings.IntSettings;
 import game.utils.Position;
 import game.utils.Status;
 
@@ -32,6 +33,7 @@ import org.joml.Vector3f;
 import java.awt.*;
 import java.util.ArrayList;
 
+import static org.lwjgl.opengl.GL46.*;
 import static game.utils.Constants.*;
 
 public record DebugScreenLine(OptionSetting visibility, OptionSetting color, StringGetter string, String name) {
@@ -108,9 +110,24 @@ public record DebugScreenLine(OptionSetting visibility, OptionSetting color, Str
         });
 
         add(lines, DebugScreenOptions.RENDERED_MODELS, () -> {
-            Renderer renderer = Game.getPlayer().getRenderer();
-            return "Rendered Opaque Models:%d, Water Models:%d, Glass Models:%d, Entities:%d".formatted(
-                    renderer.renderedOpaqueModels, renderer.renderedTransparentModels, renderer.renderedGlassModels, Game.getWorld().entities.size());
+            int maxLodCount = IntSettings.LOD_COUNT.max();
+            int[] counters = new int[maxLodCount * 3];
+            glGetNamedBufferSubData(Game.getPlayer().getRenderer().getRenderingOptimizer().getCounterBuffer(), 0, counters);
+
+            int opaque = 0, transparent = 0, glass = 0;
+            for (int lod = 0; lod < Game.getWorld().LOD_COUNT; lod++) {
+                opaque += counters[lod];
+                transparent += counters[maxLodCount + lod];
+                glass += counters[maxLodCount * 2 + lod];
+            }
+
+            return "Rendered Opaque Models:%d, Water Models:%d, Glass Models:%d, Entities:%d"
+                    .formatted(opaque, transparent, glass, Game.getWorld().entities.size());
+        });
+
+        add(lines, DebugScreenOptions.QUEUED_MODELS, () -> {
+            MeshCollector meshCollector = Game.getPlayer().getMeshCollector();
+            return "Queued Models to upload: %d, delete: %d".formatted(meshCollector.getToUploadModelCount(), meshCollector.getToDeleteModelCount());
         });
 
         add(lines, DebugScreenOptions.POSITION, () -> {

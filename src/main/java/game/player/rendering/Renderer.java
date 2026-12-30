@@ -43,8 +43,6 @@ import static org.lwjgl.opengl.GL46.*;
 
 public final class Renderer extends Renderable {
 
-    public int renderedOpaqueModels, renderedTransparentModels, renderedGlassModels;
-
     @MainThread
     public Renderer(Player player, MeshCollector meshCollector) {
         super(new Vector2f(1.0F, 1.0F), new Vector2f(0.0F, 0.0F));
@@ -457,8 +455,6 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void renderOpaqueGeometry(Position cameraPosition, Matrix4f projectionViewMatrix) {
-        renderedOpaqueModels = 0;
-
         Shader shader = AssetManager.get(Shaders.OPAQUE_GEOMETRY);
         setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
         setUpShadowMappedRendering(shader);
@@ -485,7 +481,6 @@ public final class Renderer extends Renderable {
             long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
             long drawCount = (long) lod * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD * 7;
-            renderedOpaqueModels += maxDrawCount / 6;
 
             glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
@@ -632,8 +627,6 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void renderTransparentGeometry(Position cameraPosition, Matrix4f projectionViewMatrix) {
-        renderedTransparentModels = 0;
-
         Shader shader = AssetManager.get(Shaders.TRANSPARENT);
         setUpTransparentRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
         setUpShadowMappedRendering(shader);
@@ -659,7 +652,6 @@ public final class Renderer extends Renderable {
             long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
             long drawCount = (long) (lod + IntSettings.LOD_COUNT.max()) * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD;
-            renderedTransparentModels += maxDrawCount;
 
             glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
@@ -685,8 +677,6 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void renderGlass(Position cameraPosition, Matrix4f projectionViewMatrix) {
-        renderedGlassModels = 0;
-
         Shader shader = AssetManager.get(Shaders.GLASS);
         setUpGlassRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
 
@@ -705,7 +695,6 @@ public final class Renderer extends Renderable {
             long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
             long drawCount = (lod + IntSettings.LOD_COUNT.max() * 2L) * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD;
-            renderedGlassModels += maxDrawCount;
 
             glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }

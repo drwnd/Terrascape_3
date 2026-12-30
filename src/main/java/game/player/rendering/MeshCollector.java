@@ -56,7 +56,6 @@ public final class MeshCollector {
                 if (++count > maxAmount) break;
             }
         }
-        if (count != 0) glMemoryBarrier(GL_ALL_BARRIER_BITS);
     }
 
     @ServerThread
@@ -92,6 +91,11 @@ public final class MeshCollector {
     @MainThread
     public boolean isPresent(long lodModelX, long lodModelY, long lodModelZ, int lod) {
         int chunkIndex = Utils.getChunkIndex(lodModelX, lodModelY, lodModelZ);
+        return (isPresent[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
+    }
+
+    @MainThread
+    public boolean isPresent(int chunkIndex, int lod) {
         return (isPresent[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
     }
 
@@ -133,6 +137,20 @@ public final class MeshCollector {
         System.arraycopy(isVisible[lod], 0, destination, 0, isVisible[lod].length);
     }
 
+    @MainThread
+    public int getToUploadModelCount() {
+        synchronized (this) {
+            return meshQueue.size();
+        }
+    }
+
+    @MainThread
+    public int getToDeleteModelCount() {
+        synchronized (this) {
+            return toDeleteModels.size();
+        }
+    }
+
 
     @MainThread
     private void deleteOldMeshes() {
@@ -146,7 +164,6 @@ public final class MeshCollector {
             setPresent(false, chunkIndex, model.lod());
             setVisible(false, chunkIndex, model.lod());
         }
-        if (!toDeleteModels.isEmpty()) glMemoryBarrier(GL_ALL_BARRIER_BITS);
         toDeleteModels.clear();
     }
 
@@ -163,6 +180,7 @@ public final class MeshCollector {
         return model;
     }
 
+    @MainThread
     private void setModel(Model model, int index, int lod) {
         models[lod][index] = model;
     }
