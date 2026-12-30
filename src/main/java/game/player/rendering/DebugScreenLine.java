@@ -69,13 +69,17 @@ public record DebugScreenLine(OptionSetting visibility, OptionSetting color, Str
         add(lines, DebugScreenOptions.FPS, () -> {
             ArrayList<Long> frameTimes = Game.getPlayer().getRenderer().getFrameTimes();
             long maxFrameTime = 0L, minFrameTime = Long.MAX_VALUE, frameTime = Window.getCPUFrameTime();
+            long optimizerCPUTime = Game.getPlayer().getRenderer().getRenderingOptimizer().getGetCPUTime();
             for (int index = 0; index < frameTimes.size() - 1; index++) {
                 maxFrameTime = Math.max(maxFrameTime, frameTimes.get(index + 1) - frameTimes.get(index));
                 minFrameTime = Math.min(minFrameTime, frameTimes.get(index + 1) - frameTimes.get(index));
             }
 
-            return "FPS: %d, lowest: %d, highest: %d, CPU Frame Time: %dµs"
-                    .formatted(frameTimes.size(), (int) (1_000_000_000D / maxFrameTime), (int) (1_000_000_000D / minFrameTime), frameTime / 1_000L);
+            int minFrameRate = (int) (1_000_000_000D / maxFrameTime);
+            int maxFrameRate = (int) (1_000_000_000D / minFrameTime);
+
+            return "FPS: %d, lowest: %d, highest: %d, Optimizer CPU Time: %dµs, Total CPU Frame Time: %dµs"
+                    .formatted(frameTimes.size(), minFrameRate, maxFrameRate, optimizerCPUTime / 1_000L, frameTime / 1_000L);
         });
 
         add(lines, DebugScreenOptions.TOTAL_MEMORY, () -> {

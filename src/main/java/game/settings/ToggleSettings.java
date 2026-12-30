@@ -6,7 +6,7 @@ import static org.lwjgl.glfw.GLFW.*;
 
 public enum ToggleSettings implements ToggleSetting {
     SCROLL_HOTBAR(true),
-    USE_SHADOW_MAPPING(false),
+    USE_SHADOW_MAPPING(true),
     USE_AMBIENT_OCCLUSION(true),
     SHOW_BREAK_PARTICLES(true),
     SHOW_SHAPE_PLACE_PARTICLES(true),
@@ -30,7 +30,8 @@ public enum ToggleSettings implements ToggleSetting {
     RENDER_SHADOW_COLORS(false),
     RENDER_ACCUMULATION_TEXTURE(false),
     RENDER_REVEAL_TEXTURE(false),
-    RENDER_ENTITY_HITBOXES(false);
+    RENDER_ENTITY_HITBOXES(false),
+    USE_BUFFER_FENCE(true);
 
     ToggleSettings(boolean defaultValue) {
         this.defaultValue = defaultValue;

@@ -105,6 +105,7 @@ public final class RenderingOptimizer {
         cameraChunkY = cameraPosition.longY >>> CHUNK_SIZE_BITS;
         cameraChunkZ = cameraPosition.longZ >>> CHUNK_SIZE_BITS;
 
+        long start = System.nanoTime();
         Arrays.fill(modelOrderVisibilityBits, 0);
         Arrays.fill(modelOrderLodBorderBits, 0);
 
@@ -112,6 +113,7 @@ public final class RenderingOptimizer {
         for (int lod = LOD_COUNT - 1; lod > 0; lod--) removeLodVisibilityOverlap(lod);
         setModelOrderVisibilityBitsLod0();
         for (int lod = 1; lod < LOD_COUNT; lod++) computeLodBorderBits(lod);
+        getCPUTime = (long) (getCPUTime * 0.975 + (System.nanoTime() - start) * 0.025);
 
         glNamedBufferSubData(visibilityBitsBuffer, 0, intoDirectBuffer(modelOrderVisibilityBits));
         glNamedBufferSubData(lodBorderBitsBuffer, 0, intoDirectBuffer(modelOrderLodBorderBits));
@@ -123,49 +125,6 @@ public final class RenderingOptimizer {
                     computeCullingOcclusionCullingAggressive(cameraPosition, frustumIntersection, projectionViewMatrix);
             case null -> throw new IllegalArgumentException();
         }
-    }
-
-    @MainThread
-    private void checkMappings() {
-        for (int lod = 0; lod < LOD_COUNT; lod++)
-            for (int chunkIndex = 0; chunkIndex < CHUNKS_PER_LOD; chunkIndex++) {
-                int modelIndex = modelIndices[lod][chunkIndex];
-                Model model = meshCollector.getModel(chunkIndex, lod);
-                boolean present = meshCollector.isPresent(chunkIndex, lod);
-                boolean visible = meshCollector.isVisible(chunkIndex, lod);
-
-                if (modelIndex == -1 && model != null && !model.isEmpty())
-                    System.err.printf("ModelIndex shouldn't be -1 %d %d%n", lod, chunkIndex);
-                if (modelIndex != -1 && (model == null || model.isEmpty()))
-                    System.err.printf("ModelIndex should be -1 %d %d%n", lod, chunkIndex);
-
-                if (model == null && present)
-                    System.err.printf("Model should be marked as not-present %d %d%n", lod, chunkIndex);
-                if (model != null && !present)
-                    System.err.printf("Model should be marked as present %d %d%n", lod, chunkIndex);
-
-                if ((model == null || model.isEmpty()) && visible)
-                    System.err.printf("Model should be marked as not-visible %d %d%n", lod, chunkIndex);
-                if (model != null && !model.isEmpty() && !visible)
-                    System.err.printf("Model should be marked as visible %d %d%n", lod, chunkIndex);
-
-                if (modelIndex != -1 && model != null) {
-                    int storedLod = reverseModelIndices[modelIndex] >>> 27;
-                    int storedChunkIndex = reverseModelIndices[modelIndex] & CHUNKS_PER_LOD - 1;
-                    if (lod != storedLod)
-                        System.err.printf("Expected lod %d but found %d%n", lod, storedLod);
-                    if (chunkIndex != storedChunkIndex)
-                        System.err.printf("Expected chunkIndex %d but found %d%n", chunkIndex, storedChunkIndex);
-                }
-                if (model != null && visible) {
-                    if (currentChunkCoords[lod][chunkIndex * 3 + 0] != model.chunkX())
-                        System.err.printf("Expected chunkX = %d but found %d%n", model.chunkX(), currentChunkCoords[lod][chunkIndex * 3 + 0]);
-                    if (currentChunkCoords[lod][chunkIndex * 3 + 1] != model.chunkY())
-                        System.err.printf("Expected chunkY = %d but found %d%n", model.chunkY(), currentChunkCoords[lod][chunkIndex * 3 + 1]);
-                    if (currentChunkCoords[lod][chunkIndex * 3 + 2] != model.chunkZ())
-                        System.err.printf("Expected chunkZ = %d but found %d%n", model.chunkZ(), currentChunkCoords[lod][chunkIndex * 3 + 2]);
-                }
-            }
     }
 
     @MainThread
@@ -235,6 +194,11 @@ public final class RenderingOptimizer {
         for (int[] lodModelIndices : modelIndices) Arrays.fill(lodModelIndices, -1);
     }
 
+
+    @MainThread
+    public long getGetCPUTime() {
+        return getCPUTime;
+    }
 
     @MainThread
     public int getIndirectBuffer() {
@@ -657,6 +621,7 @@ public final class RenderingOptimizer {
     }
 
     private long cameraChunkX, cameraChunkY, cameraChunkZ;
+    private long getCPUTime;
 
     private int modelBufferSize = 0;
     private final int modelBuffer, atomicCounterBuffer, positionBuffer, allOccludersBuffer;

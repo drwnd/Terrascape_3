@@ -196,6 +196,13 @@ public final class Renderer extends Renderable {
     @MainThread
     protected void renderSelf(Vector2f position, Vector2f size) {
         glDepthFunc(GL_GREATER);
+        boolean useBufferFence = ToggleSettings.USE_BUFFER_FENCE.value();
+
+        if (useBufferFence && bufferFence != 0) {
+            glClientWaitSync(bufferFence, GL_SYNC_FLUSH_COMMANDS_BIT, GL_TIMEOUT_IGNORED);
+            glDeleteSync(bufferFence);
+            bufferFence = 0;
+        }
 
         float frameTime = frameTimes.size() >= 2 ? (frameTimes.getLast() - frameTimes.get(frameTimes.size() - 2)) / 1_000_000F : 0;
         Server server = Game.getServer();
@@ -216,6 +223,7 @@ public final class Renderer extends Renderable {
             if (OptionSettings.OCCLUSION_CULLING.value() == RenderingOptimizer.OcclusionCullingOptions.AGGRESSIVE)
                 optimizer.computeVisibility(player, lastCameraPosition, lastProjectionViewMatrix);
             else optimizer.computeVisibility(player, cameraPosition, projectionViewMatrix);
+            if (useBufferFence) bufferFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
             if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition);
         }
 
@@ -1173,6 +1181,7 @@ public final class Renderer extends Renderable {
     private Matrix4f[] sunMatrices;
     private Position[] shadowSnapshotPositions;
     private int transparencyFramebuffer, accumulationTexture, revealTexture;
+    private long bufferFence = 0;
 
     private static final int HEAD_UNDER_WATER_BIT = 1;
     private static final int DO_SHADOW_MAPPING_BIT = 2;

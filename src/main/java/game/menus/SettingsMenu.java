@@ -179,6 +179,7 @@ public final class SettingsMenu extends SettingsRenderable {
         section.addToggle(ToggleSettings.RENDER_REVEAL_TEXTURE);
         section.addOption(CoreOptionSettings.LOG_MESSAGES);
         section.addToggle(ToggleSettings.RENDER_ENTITY_HITBOXES);
+        section.addToggle(ToggleSettings.USE_BUFFER_FENCE);
 
         section.addSlider(IntSettings.REACH);
         section.addSlider(IntSettings.BREAK_PLACE_INTERVAL);
