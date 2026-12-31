@@ -13,7 +13,7 @@ import static game.utils.Constants.*;
 final class ByteArrayCompressor {
 
     public ByteArrayCompressor() {
-        Arrays.fill(homogenousIndices, -1);
+
     }
 
     static MaterialsData compressMaterials(byte[] uncompressedMaterials, int sizeBits) {
@@ -28,9 +28,15 @@ final class ByteArrayCompressor {
             data.add(uncompressedMaterials[0]);
             return;
         }
+
+        Arrays.fill(homogenousIndices, -1);
+        knownDetailSegments.clear();
+        detailIndices.clear();
+
         ByteBuffer byteBuffer = ByteBuffer.wrap(uncompressedMaterials);
         compressMaterials(data, byteBuffer, sizeBits, 0, 0, 0);
     }
+
 
     private int compressMaterials(ByteArrayList data, ByteBuffer uncompressedMaterials, int sizeBits, int inChunkX, int inChunkY, int inChunkZ) {
         if (isHomogenous(MaterialsData.getUncompressedIndex(inChunkX, inChunkY, inChunkZ), 1 << sizeBits * 3, uncompressedMaterials))
@@ -64,16 +70,7 @@ final class ByteArrayCompressor {
         return splitterIndex;
     }
 
-    static boolean isHomogenous(int startIndex, int length, ByteBuffer uncompressedMaterials) {
-        long target = uncompressedMaterials.getLong(startIndex);
-        if (!isHomogenous(target)) return false;
-        int endIndex = startIndex + length;
-        for (int index = startIndex + 8; index < endIndex; index += 8)
-            if (uncompressedMaterials.getLong(index) != target) return false;
-        return true;
-    }
-
-    int addHomogenous(ByteArrayList data, ByteBuffer uncompressedMaterials, int inChunkX, int inChunkY, int inChunkZ) {
+    private int addHomogenous(ByteArrayList data, ByteBuffer uncompressedMaterials, int inChunkX, int inChunkY, int inChunkZ) {
         int index = getUncompressedIndex(inChunkX, inChunkY, inChunkZ);
         byte material = (byte) (uncompressedMaterials.getLong(index) >> (index & 7) * 8);
 
@@ -113,6 +110,15 @@ final class ByteArrayCompressor {
         return detailIndex;
     }
 
+
+    private static boolean isHomogenous(int startIndex, int length, ByteBuffer uncompressedMaterials) {
+        long target = uncompressedMaterials.getLong(startIndex);
+        if (!isHomogenous(target)) return false;
+        int endIndex = startIndex + length;
+        for (int index = startIndex + 8; index < endIndex; index += 8)
+            if (uncompressedMaterials.getLong(index) != target) return false;
+        return true;
+    }
 
     private static boolean isHomogenous(long materials) {
         byte material = (byte) materials;
