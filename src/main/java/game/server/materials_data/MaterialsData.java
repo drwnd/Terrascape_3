@@ -31,16 +31,19 @@ public final class MaterialsData {
     public MaterialsData(int totalSizeBits, byte material) {
         data = new byte[]{(byte) (getType(material) | HOMOGENOUS), material};
         this.totalSizeBits = totalSizeBits;
+        checkValidity(0);
     }
 
     public MaterialsData(int totalSizeBits, byte[] data) {
         this.data = data;
         this.totalSizeBits = totalSizeBits;
+        checkValidity(0);
     }
 
     public MaterialsData(MaterialsData materialsData) {
         this.data = materialsData.data.clone();
         this.totalSizeBits = materialsData.totalSizeBits;
+        checkValidity(0);
     }
 
     // Static API
@@ -84,7 +87,7 @@ public final class MaterialsData {
                 if (identifier == HOMOGENOUS) return data[index + 1];
                 if (identifier == DETAIL) return data[index + getInDetailIndex(inChunkX, inChunkY, inChunkZ)];
 //            if (identifier == SPLITTER)
-                index += getOffset(index, inChunkX, inChunkY, inChunkZ, --sizeBits);
+                index = getIndex(index, inChunkX, inChunkY, inChunkZ, --sizeBits);
             }
         }
     }
@@ -275,8 +278,7 @@ public final class MaterialsData {
         while (true) { // Scary but should be fine
             byte identifier = getIdentifier(index);
             if (sizeBits <= targetSizeBits || identifier == HOMOGENOUS || identifier == DETAIL) return index;
-//            if (identifier == SPLITTER)
-            index += getOffset(index, inChunkX, inChunkY, inChunkZ, --sizeBits);
+            index = getIndex(index, inChunkX, inChunkY, inChunkZ, --sizeBits);
         }
     }
 
@@ -304,6 +306,42 @@ public final class MaterialsData {
             putPresentMaterials(presentMaterials, 0);
         }
         return presentMaterials;
+    }
+
+    // TODO remove
+    public void checkValidity(int startIndex) {
+        if (startIndex >= data.length)
+            throw new IllegalStateException("%d >= %d".formatted(startIndex, data.length));
+
+        byte identifier = getIdentifier(startIndex);
+        if (identifier != HOMOGENOUS && identifier != DETAIL && identifier != SPLITTER)
+            throw new IllegalStateException("%d is not a valid identifier".formatted(identifier));
+
+        if (identifier == HOMOGENOUS) {
+            if (startIndex + HOMOGENOUS_BYTE_SIZE > data.length)
+                throw new IllegalStateException("%d > %d".formatted(startIndex + HOMOGENOUS_BYTE_SIZE, data.length));
+            if ((data[startIndex + 1] & 0xFF) >= AMOUNT_OF_MATERIALS)
+                throw new IllegalStateException("%d is not a valid material".formatted(data[startIndex + 1]));
+        }
+        if (identifier == DETAIL) {
+            if (startIndex + DETAIL_BYTE_SIZE > data.length)
+                throw new IllegalStateException("%d > %d".formatted(startIndex + DETAIL_BYTE_SIZE, data.length));
+            for (int inDetailIndex = 1; inDetailIndex < DETAIL_BYTE_SIZE; inDetailIndex++)
+                if ((data[startIndex + inDetailIndex] & 0xFF) >= AMOUNT_OF_MATERIALS)
+                    throw new IllegalStateException("%d is not a valid material".formatted(data[startIndex + inDetailIndex]));
+        }
+        if (identifier == SPLITTER) {
+            if (startIndex + SPLITTER_BYTE_SIZE > data.length)
+                throw new IllegalStateException("%d > %d".formatted(startIndex + SPLITTER_BYTE_SIZE, data.length));
+            checkValidity(getIndex(startIndex + 1));
+            checkValidity(getIndex(startIndex + 4));
+            checkValidity(getIndex(startIndex + 7));
+            checkValidity(getIndex(startIndex + 10));
+            checkValidity(getIndex(startIndex + 13));
+            checkValidity(getIndex(startIndex + 16));
+            checkValidity(getIndex(startIndex + 19));
+            checkValidity(getIndex(startIndex + 22));
+        }
     }
 
     // Miscellaneous functions
@@ -341,14 +379,14 @@ public final class MaterialsData {
         }
 //        if (identifier == SPLITTER)
         byte types = 0;
-        types |= recomputeTypes(startIndex + SPLITTER_BYTE_SIZE);
-        types |= recomputeTypes(startIndex + getOffset(startIndex + 1));
-        types |= recomputeTypes(startIndex + getOffset(startIndex + 4));
-        types |= recomputeTypes(startIndex + getOffset(startIndex + 7));
-        types |= recomputeTypes(startIndex + getOffset(startIndex + 10));
-        types |= recomputeTypes(startIndex + getOffset(startIndex + 13));
-        types |= recomputeTypes(startIndex + getOffset(startIndex + 16));
-        types |= recomputeTypes(startIndex + getOffset(startIndex + 19));
+        types |= recomputeTypes(getIndex(startIndex + 1));
+        types |= recomputeTypes(getIndex(startIndex + 4));
+        types |= recomputeTypes(getIndex(startIndex + 7));
+        types |= recomputeTypes(getIndex(startIndex + 10));
+        types |= recomputeTypes(getIndex(startIndex + 13));
+        types |= recomputeTypes(getIndex(startIndex + 16));
+        types |= recomputeTypes(getIndex(startIndex + 19));
+        types |= recomputeTypes(getIndex(startIndex + 22));
         data[startIndex] = (byte) (types | SPLITTER);
         return types;
     }
@@ -372,14 +410,14 @@ public final class MaterialsData {
             return;
         }
 //        if (identifier == SPLITTER)
-        putPresentMaterials(presentMaterials, startIndex + SPLITTER_BYTE_SIZE);
-        putPresentMaterials(presentMaterials, startIndex + getOffset(startIndex + 1));
-        putPresentMaterials(presentMaterials, startIndex + getOffset(startIndex + 4));
-        putPresentMaterials(presentMaterials, startIndex + getOffset(startIndex + 7));
-        putPresentMaterials(presentMaterials, startIndex + getOffset(startIndex + 10));
-        putPresentMaterials(presentMaterials, startIndex + getOffset(startIndex + 13));
-        putPresentMaterials(presentMaterials, startIndex + getOffset(startIndex + 16));
-        putPresentMaterials(presentMaterials, startIndex + getOffset(startIndex + 19));
+        putPresentMaterials(presentMaterials, getIndex(startIndex + 1));
+        putPresentMaterials(presentMaterials, getIndex(startIndex + 4));
+        putPresentMaterials(presentMaterials, getIndex(startIndex + 7));
+        putPresentMaterials(presentMaterials, getIndex(startIndex + 10));
+        putPresentMaterials(presentMaterials, getIndex(startIndex + 13));
+        putPresentMaterials(presentMaterials, getIndex(startIndex + 16));
+        putPresentMaterials(presentMaterials, getIndex(startIndex + 19));
+        putPresentMaterials(presentMaterials, getIndex(startIndex + 22));
     }
 
     private void findIntersectingMaterials(boolean[] involvedMaterials, ShapePlaceable placeable, Vector3i lengths, Vector3i start,
@@ -434,14 +472,14 @@ public final class MaterialsData {
 
 //        if (identifier == SPLITTER)
         int nextSize = 1 << --sizeBits;
-        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+        findIntersectingMaterials(involvedMaterials, placeable, lengths, start, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
     }
 
     // Functions to store data into something
@@ -456,26 +494,26 @@ public final class MaterialsData {
             return;
         }
         if (identifier == DETAIL) {
-            uncompressedMaterials[getUncompressedIndex(inChunkX, inChunkY, inChunkZ)] = data[startIndex + 1];
-            uncompressedMaterials[getUncompressedIndex(inChunkX, inChunkY + 1, inChunkZ)] = data[startIndex + 2];
-            uncompressedMaterials[getUncompressedIndex(inChunkX, inChunkY, inChunkZ + 1)] = data[startIndex + 3];
-            uncompressedMaterials[getUncompressedIndex(inChunkX, inChunkY + 1, inChunkZ + 1)] = data[startIndex + 4];
-            uncompressedMaterials[getUncompressedIndex(inChunkX + 1, inChunkY, inChunkZ)] = data[startIndex + 5];
-            uncompressedMaterials[getUncompressedIndex(inChunkX + 1, inChunkY + 1, inChunkZ)] = data[startIndex + 6];
-            uncompressedMaterials[getUncompressedIndex(inChunkX + 1, inChunkY, inChunkZ + 1)] = data[startIndex + 7];
+            uncompressedMaterials[getUncompressedIndex(inChunkX + 0, inChunkY + 0, inChunkZ + 0)] = data[startIndex + 1];
+            uncompressedMaterials[getUncompressedIndex(inChunkX + 0, inChunkY + 1, inChunkZ + 0)] = data[startIndex + 2];
+            uncompressedMaterials[getUncompressedIndex(inChunkX + 0, inChunkY + 0, inChunkZ + 1)] = data[startIndex + 3];
+            uncompressedMaterials[getUncompressedIndex(inChunkX + 0, inChunkY + 1, inChunkZ + 1)] = data[startIndex + 4];
+            uncompressedMaterials[getUncompressedIndex(inChunkX + 1, inChunkY + 0, inChunkZ + 0)] = data[startIndex + 5];
+            uncompressedMaterials[getUncompressedIndex(inChunkX + 1, inChunkY + 1, inChunkZ + 0)] = data[startIndex + 6];
+            uncompressedMaterials[getUncompressedIndex(inChunkX + 1, inChunkY + 0, inChunkZ + 1)] = data[startIndex + 7];
             uncompressedMaterials[getUncompressedIndex(inChunkX + 1, inChunkY + 1, inChunkZ + 1)] = data[startIndex + 8];
             return;
         }
 //        if (identifier == SPLITTER)
         int nextSize = 1 << --sizeBits;
-        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+        fillUncompressedMaterialsInto(uncompressedMaterials, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
     }
 
     private void fillUncompressedMaterialsInto(byte[] uncompressedMaterials, int lod, Vector3i targetStart, Vector3i sourceStart, Vector3i size,
@@ -486,14 +524,14 @@ public final class MaterialsData {
 
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, startIndex + SPLITTER_BYTE_SIZE, currentX, currentY, currentZ);
-            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, startIndex + getOffset(startIndex + 1), currentX, currentY, currentZ + nextSize);
-            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, startIndex + getOffset(startIndex + 4), currentX, currentY + nextSize, currentZ);
-            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, startIndex + getOffset(startIndex + 7), currentX, currentY + nextSize, currentZ + nextSize);
-            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, startIndex + getOffset(startIndex + 10), currentX + nextSize, currentY, currentZ);
-            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, startIndex + getOffset(startIndex + 13), currentX + nextSize, currentY, currentZ + nextSize);
-            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, startIndex + getOffset(startIndex + 16), currentX + nextSize, currentY + nextSize, currentZ);
-            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, startIndex + getOffset(startIndex + 19), currentX + nextSize, currentY + nextSize, currentZ + nextSize);
+            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, getIndex(startIndex + 1), currentX, currentY, currentZ);
+            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, getIndex(startIndex + 4), currentX, currentY, currentZ + nextSize);
+            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, getIndex(startIndex + 7), currentX, currentY + nextSize, currentZ);
+            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, getIndex(startIndex + 10), currentX, currentY + nextSize, currentZ + nextSize);
+            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, getIndex(startIndex + 13), currentX + nextSize, currentY, currentZ);
+            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, getIndex(startIndex + 16), currentX + nextSize, currentY, currentZ + nextSize);
+            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, getIndex(startIndex + 19), currentX + nextSize, currentY + nextSize, currentZ);
+            fillUncompressedMaterialsInto(uncompressedMaterials, lod, targetStart, sourceStart, size, sizeBits, getIndex(startIndex + 22), currentX + nextSize, currentY + nextSize, currentZ + nextSize);
             return;
         }
 
@@ -537,14 +575,14 @@ public final class MaterialsData {
 
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, startIndex + getOffset(startIndex, transform, 0b000), currentX, currentY, currentZ);
-            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, startIndex + getOffset(startIndex, transform, 0b001), currentX, currentY, currentZ + nextSize);
-            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, startIndex + getOffset(startIndex, transform, 0b010), currentX, currentY + nextSize, currentZ);
-            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, startIndex + getOffset(startIndex, transform, 0b011), currentX, currentY + nextSize, currentZ + nextSize);
-            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, startIndex + getOffset(startIndex, transform, 0b100), currentX + nextSize, currentY, currentZ);
-            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, startIndex + getOffset(startIndex, transform, 0b101), currentX + nextSize, currentY, currentZ + nextSize);
-            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, startIndex + getOffset(startIndex, transform, 0b110), currentX + nextSize, currentY + nextSize, currentZ);
-            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, startIndex + getOffset(startIndex, transform, 0b111), currentX + nextSize, currentY + nextSize, currentZ + nextSize);
+            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, getIndex(startIndex, transform, 0b000), currentX, currentY, currentZ);
+            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, getIndex(startIndex, transform, 0b001), currentX, currentY, currentZ + nextSize);
+            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, getIndex(startIndex, transform, 0b010), currentX, currentY + nextSize, currentZ);
+            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, getIndex(startIndex, transform, 0b011), currentX, currentY + nextSize, currentZ + nextSize);
+            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, getIndex(startIndex, transform, 0b100), currentX + nextSize, currentY, currentZ);
+            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, getIndex(startIndex, transform, 0b101), currentX + nextSize, currentY, currentZ + nextSize);
+            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, getIndex(startIndex, transform, 0b110), currentX + nextSize, currentY + nextSize, currentZ);
+            fillStructureMaterialsInto(uncompressedMaterials, transform, lod, targetStart, sourceStart, size, forceOverride, sizeBits, getIndex(startIndex, transform, 0b111), currentX + nextSize, currentY + nextSize, currentZ + nextSize);
             return;
         }
 
@@ -604,13 +642,13 @@ public final class MaterialsData {
         materials.pad(SPLITTER_BYTE_SIZE_2D - 1);
         int offset = SPLITTER_BYTE_SIZE_2D;
 
-        offset += fillSouthLayerInto(materials, startIndex + SPLITTER_BYTE_SIZE);
-        setOffset(materials, offset, index + 1);
-        offset += fillSouthLayerInto(materials, startIndex + getOffset(startIndex + 4));
-        setOffset(materials, offset, index + 4);
-        offset += fillSouthLayerInto(materials, startIndex + getOffset(startIndex + 10));
-        setOffset(materials, offset, index + 7);
-        offset += fillSouthLayerInto(materials, startIndex + getOffset(startIndex + 16));
+        offset += fillSouthLayerInto(materials, getIndex(startIndex + 1));
+        setIndex(materials, offset, index + 1);
+        offset += fillSouthLayerInto(materials, getIndex(startIndex + 7));
+        setIndex(materials, offset, index + 4);
+        offset += fillSouthLayerInto(materials, getIndex(startIndex + 13));
+        setIndex(materials, offset, index + 7);
+        offset += fillSouthLayerInto(materials, getIndex(startIndex + 19));
         return offset;
     }
 
@@ -632,13 +670,13 @@ public final class MaterialsData {
         materials.pad(SPLITTER_BYTE_SIZE_2D - 1);
         int offset = SPLITTER_BYTE_SIZE_2D;
 
-        offset += fillNorthLayerInto(materials, startIndex + getOffset(startIndex + 1));
-        setOffset(materials, offset, index + 1);
-        offset += fillNorthLayerInto(materials, startIndex + getOffset(startIndex + 7));
-        setOffset(materials, offset, index + 4);
-        offset += fillNorthLayerInto(materials, startIndex + getOffset(startIndex + 13));
-        setOffset(materials, offset, index + 7);
-        offset += fillNorthLayerInto(materials, startIndex + getOffset(startIndex + 19));
+        offset += fillNorthLayerInto(materials, getIndex(startIndex + 4));
+        setIndex(materials, offset, index + 1);
+        offset += fillNorthLayerInto(materials, getIndex(startIndex + 10));
+        setIndex(materials, offset, index + 4);
+        offset += fillNorthLayerInto(materials, getIndex(startIndex + 16));
+        setIndex(materials, offset, index + 7);
+        offset += fillNorthLayerInto(materials, getIndex(startIndex + 22));
         return offset;
     }
 
@@ -660,13 +698,13 @@ public final class MaterialsData {
         materials.pad(SPLITTER_BYTE_SIZE_2D - 1);
         int offset = SPLITTER_BYTE_SIZE_2D;
 
-        offset += fillBottomLayerInto(materials, startIndex + SPLITTER_BYTE_SIZE);
-        setOffset(materials, offset, index + 1);
-        offset += fillBottomLayerInto(materials, startIndex + getOffset(startIndex + 1));
-        setOffset(materials, offset, index + 4);
-        offset += fillBottomLayerInto(materials, startIndex + getOffset(startIndex + 10));
-        setOffset(materials, offset, index + 7);
-        offset += fillBottomLayerInto(materials, startIndex + getOffset(startIndex + 13));
+        offset += fillBottomLayerInto(materials, getIndex(startIndex + 1));
+        setIndex(materials, offset, index + 1);
+        offset += fillBottomLayerInto(materials, getIndex(startIndex + 4));
+        setIndex(materials, offset, index + 4);
+        offset += fillBottomLayerInto(materials, getIndex(startIndex + 13));
+        setIndex(materials, offset, index + 7);
+        offset += fillBottomLayerInto(materials, getIndex(startIndex + 16));
         return offset;
     }
 
@@ -688,13 +726,13 @@ public final class MaterialsData {
         materials.pad(SPLITTER_BYTE_SIZE_2D - 1);
         int offset = SPLITTER_BYTE_SIZE_2D;
 
-        offset += fillTopLayerInto(materials, startIndex + getOffset(startIndex + 4));
-        setOffset(materials, offset, index + 1);
-        offset += fillTopLayerInto(materials, startIndex + getOffset(startIndex + 7));
-        setOffset(materials, offset, index + 4);
-        offset += fillTopLayerInto(materials, startIndex + getOffset(startIndex + 16));
-        setOffset(materials, offset, index + 7);
-        offset += fillTopLayerInto(materials, startIndex + getOffset(startIndex + 19));
+        offset += fillTopLayerInto(materials, getIndex(startIndex + 7));
+        setIndex(materials, offset, index + 1);
+        offset += fillTopLayerInto(materials, getIndex(startIndex + 10));
+        setIndex(materials, offset, index + 4);
+        offset += fillTopLayerInto(materials, getIndex(startIndex + 19));
+        setIndex(materials, offset, index + 7);
+        offset += fillTopLayerInto(materials, getIndex(startIndex + 22));
         return offset;
     }
 
@@ -716,13 +754,13 @@ public final class MaterialsData {
         materials.pad(SPLITTER_BYTE_SIZE_2D - 1);
         int offset = SPLITTER_BYTE_SIZE_2D;
 
-        offset += fillEastLayerInto(materials, startIndex + SPLITTER_BYTE_SIZE);
-        setOffset(materials, offset, index + 1);
-        offset += fillEastLayerInto(materials, startIndex + getOffset(startIndex + 4));
-        setOffset(materials, offset, index + 4);
-        offset += fillEastLayerInto(materials, startIndex + getOffset(startIndex + 1));
-        setOffset(materials, offset, index + 7);
-        offset += fillEastLayerInto(materials, startIndex + getOffset(startIndex + 7));
+        offset += fillEastLayerInto(materials, getIndex(startIndex + 1));
+        setIndex(materials, offset, index + 1);
+        offset += fillEastLayerInto(materials, getIndex(startIndex + 7));
+        setIndex(materials, offset, index + 4);
+        offset += fillEastLayerInto(materials, getIndex(startIndex + 4));
+        setIndex(materials, offset, index + 7);
+        offset += fillEastLayerInto(materials, getIndex(startIndex + 10));
         return offset;
     }
 
@@ -744,13 +782,13 @@ public final class MaterialsData {
         materials.pad(SPLITTER_BYTE_SIZE_2D - 1);
         int offset = SPLITTER_BYTE_SIZE_2D;
 
-        offset += fillWestLayerInto(materials, startIndex + getOffset(startIndex + 10));
-        setOffset(materials, offset, index + 1);
-        offset += fillWestLayerInto(materials, startIndex + getOffset(startIndex + 16));
-        setOffset(materials, offset, index + 4);
-        offset += fillWestLayerInto(materials, startIndex + getOffset(startIndex + 13));
-        setOffset(materials, offset, index + 7);
-        offset += fillWestLayerInto(materials, startIndex + getOffset(startIndex + 19));
+        offset += fillWestLayerInto(materials, getIndex(startIndex + 13));
+        setIndex(materials, offset, index + 1);
+        offset += fillWestLayerInto(materials, getIndex(startIndex + 19));
+        setIndex(materials, offset, index + 4);
+        offset += fillWestLayerInto(materials, getIndex(startIndex + 16));
+        setIndex(materials, offset, index + 7);
+        offset += fillWestLayerInto(materials, getIndex(startIndex + 22));
         return offset;
     }
 
@@ -791,14 +829,14 @@ public final class MaterialsData {
 
 //        if (identifier == SPLITTER)
         int nextSize = 1 << --sizeBits;
-        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+        addPlaceParticles(collector, bitMap, transform, lengths, opaque, transparent, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
     }
 
     private void addBreakParticles(ParticleCollector collector, IntArrayList opaque, IntArrayList transparent,
@@ -857,14 +895,14 @@ public final class MaterialsData {
 
 //        if (identifier == SPLITTER)
         int nextSize = 1 << --sizeBits;
-        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+        addBreakParticles(collector, opaque, transparent, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
     }
 
     private void addPlaceParticles(ParticleCollector collector, IntArrayList particles,
@@ -919,14 +957,14 @@ public final class MaterialsData {
 
 //        if (identifier == SPLITTER)
         int nextSize = 1 << --sizeBits;
-        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+        addPlaceParticles(collector, particles, placeable, lengths, start, offset, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
     }
 
     private void addDeathParticles(ParticleCollector collector, IntArrayList particles, Matrix4f transform, Vector3f velocity,
@@ -962,14 +1000,14 @@ public final class MaterialsData {
         }
 //        if (identifier == SPLITTER)
         int nextSize = 1 << --sizeBits;
-        addDeathParticles(collector, particles, transform, velocity, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-        addDeathParticles(collector, particles, transform, velocity, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-        addDeathParticles(collector, particles, transform, velocity, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-        addDeathParticles(collector, particles, transform, velocity, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-        addDeathParticles(collector, particles, transform, velocity, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-        addDeathParticles(collector, particles, transform, velocity, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-        addDeathParticles(collector, particles, transform, velocity, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-        addDeathParticles(collector, particles, transform, velocity, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+        addDeathParticles(collector, particles, transform, velocity, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+        addDeathParticles(collector, particles, transform, velocity, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+        addDeathParticles(collector, particles, transform, velocity, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+        addDeathParticles(collector, particles, transform, velocity, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+        addDeathParticles(collector, particles, transform, velocity, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+        addDeathParticles(collector, particles, transform, velocity, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+        addDeathParticles(collector, particles, transform, velocity, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+        addDeathParticles(collector, particles, transform, velocity, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
     }
 
     private void fillBitMap(long[] bitMap, int sizeBits, int startIndex, int inChunkX, int inChunkY, int inChunkZ) {
@@ -1005,33 +1043,31 @@ public final class MaterialsData {
 
 //        if (identifier == SPLITTER)
         int nextSize = 1 << --sizeBits;
-        fillBitMap(bitMap, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-        fillBitMap(bitMap, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-        fillBitMap(bitMap, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-        fillBitMap(bitMap, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-        fillBitMap(bitMap, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-        fillBitMap(bitMap, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-        fillBitMap(bitMap, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-        fillBitMap(bitMap, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+        fillBitMap(bitMap, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+        fillBitMap(bitMap, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+        fillBitMap(bitMap, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+        fillBitMap(bitMap, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+        fillBitMap(bitMap, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+        fillBitMap(bitMap, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+        fillBitMap(bitMap, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+        fillBitMap(bitMap, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
     }
 
     // Helper functions
-    private int getOffset(int index) {
+    private int getIndex(int index) {
         return (data[index] & 0xFF) << 16 | (data[index + 1] & 0xFF) << 8 | data[index + 2] & 0xFF;
     }
 
-    private int getOffset(int startIndex, byte transform, int intend) {
+    private int getIndex(int startIndex, byte transform, int intend) {
         if ((transform & Structure.MIRROR_X) != 0) intend ^= 0b100;
         if ((transform & Structure.MIRROR_Z) != 0) intend ^= 0b001;
         if ((transform & Structure.ROTATE_90) != 0) intend = (~intend & 0b001) << 2 | intend & 0b010 | intend >> 2;
-        if (intend == 0) return SPLITTER_BYTE_SIZE;
-        return getOffset(startIndex - 2 + 3 * intend);
+        return getIndex(startIndex + 1 + 3 * intend);
     }
 
-    private int getOffset(int splitterIndex, int inChunkX, int inChunkY, int inChunkZ, int sizeBits) {
+    private int getIndex(int splitterIndex, int inChunkX, int inChunkY, int inChunkZ, int sizeBits) {
         int inSplitterIndex = getInSplitterIndex(inChunkX, inChunkY, inChunkZ, sizeBits);
-        if (inSplitterIndex == 0) return SPLITTER_BYTE_SIZE;
-        return getOffset(splitterIndex + inSplitterIndex - 2);
+        return getIndex(splitterIndex + inSplitterIndex);
     }
 
     private byte getIdentifier(int startIndex) {
@@ -1065,21 +1101,22 @@ public final class MaterialsData {
         materials.add((byte) (types | SPLITTER));
         materials.pad(SPLITTER_BYTE_SIZE - 1);
 
-        offset += getSurfaceEquivalent(materials, sizeBits, startIndex + SPLITTER_BYTE_SIZE);
-        setOffset(materials, offset, size + 1);
-        offset += getSurfaceEquivalent(materials, sizeBits, startIndex + getOffset(startIndex + 1));
-        setOffset(materials, offset, size + 4);
-        offset += getSurfaceEquivalent(materials, sizeBits, startIndex + getOffset(startIndex + 4));
-        setOffset(materials, offset, size + 7);
-        offset += getSurfaceEquivalent(materials, sizeBits, startIndex + getOffset(startIndex + 7));
-        setOffset(materials, offset, size + 10);
-        offset += getSurfaceEquivalent(materials, sizeBits, startIndex + getOffset(startIndex + 10));
-        setOffset(materials, offset, size + 13);
-        offset += getSurfaceEquivalent(materials, sizeBits, startIndex + getOffset(startIndex + 13));
-        setOffset(materials, offset, size + 16);
-        offset += getSurfaceEquivalent(materials, sizeBits, startIndex + getOffset(startIndex + 16));
-        setOffset(materials, offset, size + 19);
-        offset += getSurfaceEquivalent(materials, sizeBits, startIndex + getOffset(startIndex + 19));
+        setIndex(materials, size + offset, size + 1);
+        offset += getSurfaceEquivalent(materials, sizeBits, getIndex(startIndex + 1));
+        setIndex(materials, size + offset, size + 4);
+        offset += getSurfaceEquivalent(materials, sizeBits, getIndex(startIndex + 4));
+        setIndex(materials, size + offset, size + 7);
+        offset += getSurfaceEquivalent(materials, sizeBits, getIndex(startIndex + 7));
+        setIndex(materials, size + offset, size + 10);
+        offset += getSurfaceEquivalent(materials, sizeBits, getIndex(startIndex + 10));
+        setIndex(materials, size + offset, size + 13);
+        offset += getSurfaceEquivalent(materials, sizeBits, getIndex(startIndex + 13));
+        setIndex(materials, size + offset, size + 16);
+        offset += getSurfaceEquivalent(materials, sizeBits, getIndex(startIndex + 16));
+        setIndex(materials, size + offset, size + 19);
+        offset += getSurfaceEquivalent(materials, sizeBits, getIndex(startIndex + 19));
+        setIndex(materials, size + offset, size + 22);
+        offset += getSurfaceEquivalent(materials, sizeBits, getIndex(startIndex + 22));
         return offset;
     }
 
@@ -1107,14 +1144,14 @@ public final class MaterialsData {
 
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+            generateToMeshFacesMaps(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
             return;
         }
         if (identifier == HOMOGENOUS) {
@@ -1136,13 +1173,13 @@ public final class MaterialsData {
         inChunkY &= CHUNK_SIZE_MASK;
         inChunkZ &= CHUNK_SIZE_MASK;
 
-        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX, inChunkY, inChunkZ);
-        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX, inChunkY, inChunkZ + 1);
-        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX, inChunkY + 1, inChunkZ);
-        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX, inChunkY + 1, inChunkZ + 1);
-        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 1, inChunkY, inChunkZ);
-        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 1, inChunkY, inChunkZ + 1);
-        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 1, inChunkY + 1, inChunkZ);
+        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 0, inChunkY + 0, inChunkZ + 0);
+        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 0, inChunkY + 0, inChunkZ + 1);
+        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 0, inChunkY + 1, inChunkZ + 0);
+        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 0, inChunkY + 1, inChunkZ + 1);
+        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 1, inChunkY + 0, inChunkZ + 0);
+        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 1, inChunkY + 0, inChunkZ + 1);
+        generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 1, inChunkY + 1, inChunkZ + 0);
         generateToMeshFacesDetail(toMeshFacesMaps, uncompressedMaterials, adjacentChunkLayers, inChunkX + 1, inChunkY + 1, inChunkZ + 1);
     }
 
@@ -1162,10 +1199,10 @@ public final class MaterialsData {
         byte identifier = getIdentifier(startIndex);
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            generateToMeshFacesHomogenousNorthLayerInside(toMeshFacesMap, sizeBits, material, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY);
-            generateToMeshFacesHomogenousNorthLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize);
-            generateToMeshFacesHomogenousNorthLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY);
-            generateToMeshFacesHomogenousNorthLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize);
+            generateToMeshFacesHomogenousNorthLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 1), inChunkX, inChunkY);
+            generateToMeshFacesHomogenousNorthLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize);
+            generateToMeshFacesHomogenousNorthLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY);
+            generateToMeshFacesHomogenousNorthLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize);
             return;
         }
         if (identifier == HOMOGENOUS) {
@@ -1195,10 +1232,10 @@ public final class MaterialsData {
         byte identifier = getIdentifier(startIndex);
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            generateToMeshFacesHomogenousSouthLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY);
-            generateToMeshFacesHomogenousSouthLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize);
-            generateToMeshFacesHomogenousSouthLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY);
-            generateToMeshFacesHomogenousSouthLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize);
+            generateToMeshFacesHomogenousSouthLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 4), inChunkX, inChunkY);
+            generateToMeshFacesHomogenousSouthLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize);
+            generateToMeshFacesHomogenousSouthLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY);
+            generateToMeshFacesHomogenousSouthLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize);
             return;
         }
         if (identifier == HOMOGENOUS) {
@@ -1228,10 +1265,10 @@ public final class MaterialsData {
         byte identifier = getIdentifier(startIndex);
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            generateToMeshFacesHomogenousTopLayerInside(toMeshFacesMap, sizeBits, material, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkZ);
-            generateToMeshFacesHomogenousTopLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 1), inChunkX, inChunkZ + nextSize);
-            generateToMeshFacesHomogenousTopLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkZ);
-            generateToMeshFacesHomogenousTopLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkZ + nextSize);
+            generateToMeshFacesHomogenousTopLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 1), inChunkX, inChunkZ);
+            generateToMeshFacesHomogenousTopLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 4), inChunkX, inChunkZ + nextSize);
+            generateToMeshFacesHomogenousTopLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 13), inChunkX + nextSize, inChunkZ);
+            generateToMeshFacesHomogenousTopLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 16), inChunkX + nextSize, inChunkZ + nextSize);
             return;
         }
         if (identifier == HOMOGENOUS) {
@@ -1261,10 +1298,10 @@ public final class MaterialsData {
         byte identifier = getIdentifier(startIndex);
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            generateToMeshFacesHomogenousBottomLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 4), inChunkX, inChunkZ);
-            generateToMeshFacesHomogenousBottomLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 7), inChunkX, inChunkZ + nextSize);
-            generateToMeshFacesHomogenousBottomLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkZ);
-            generateToMeshFacesHomogenousBottomLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkZ + nextSize);
+            generateToMeshFacesHomogenousBottomLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 7), inChunkX, inChunkZ);
+            generateToMeshFacesHomogenousBottomLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 10), inChunkX, inChunkZ + nextSize);
+            generateToMeshFacesHomogenousBottomLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 19), inChunkX + nextSize, inChunkZ);
+            generateToMeshFacesHomogenousBottomLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 22), inChunkX + nextSize, inChunkZ + nextSize);
             return;
         }
         if (identifier == HOMOGENOUS) {
@@ -1294,10 +1331,10 @@ public final class MaterialsData {
         byte identifier = getIdentifier(startIndex);
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            generateToMeshFacesHomogenousWestLayerInside(toMeshFacesMap, sizeBits, material, startIndex + SPLITTER_BYTE_SIZE, inChunkY, inChunkZ);
-            generateToMeshFacesHomogenousWestLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 1), inChunkY, inChunkZ + nextSize);
-            generateToMeshFacesHomogenousWestLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 4), inChunkY + nextSize, inChunkZ);
-            generateToMeshFacesHomogenousWestLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 7), inChunkY + nextSize, inChunkZ + nextSize);
+            generateToMeshFacesHomogenousWestLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 1), inChunkY, inChunkZ);
+            generateToMeshFacesHomogenousWestLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 4), inChunkY, inChunkZ + nextSize);
+            generateToMeshFacesHomogenousWestLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 7), inChunkY + nextSize, inChunkZ);
+            generateToMeshFacesHomogenousWestLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 10), inChunkY + nextSize, inChunkZ + nextSize);
             return;
         }
         if (identifier == HOMOGENOUS) {
@@ -1327,10 +1364,10 @@ public final class MaterialsData {
         byte identifier = getIdentifier(startIndex);
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            generateToMeshFacesHomogenousEastLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 10), inChunkY, inChunkZ);
-            generateToMeshFacesHomogenousEastLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 13), inChunkY, inChunkZ + nextSize);
-            generateToMeshFacesHomogenousEastLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 16), inChunkY + nextSize, inChunkZ);
-            generateToMeshFacesHomogenousEastLayerInside(toMeshFacesMap, sizeBits, material, startIndex + getOffset(startIndex + 19), inChunkY + nextSize, inChunkZ + nextSize);
+            generateToMeshFacesHomogenousEastLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 13), inChunkY, inChunkZ);
+            generateToMeshFacesHomogenousEastLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 16), inChunkY, inChunkZ + nextSize);
+            generateToMeshFacesHomogenousEastLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 19), inChunkY + nextSize, inChunkZ);
+            generateToMeshFacesHomogenousEastLayerInside(toMeshFacesMap, sizeBits, material, getIndex(startIndex + 22), inChunkY + nextSize, inChunkZ + nextSize);
             return;
         }
         if (identifier == HOMOGENOUS) {
@@ -1410,14 +1447,14 @@ public final class MaterialsData {
 
         if (identifier == SPLITTER) {
             int nextSize = 1 << --sizeBits;
-            getOccluder(aabb, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-            getOccluder(aabb, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-            getOccluder(aabb, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-            getOccluder(aabb, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-            getOccluder(aabb, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-            getOccluder(aabb, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-            getOccluder(aabb, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-            getOccluder(aabb, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+            getOccluder(aabb, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+            getOccluder(aabb, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+            getOccluder(aabb, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+            getOccluder(aabb, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+            getOccluder(aabb, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+            getOccluder(aabb, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+            getOccluder(aabb, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+            getOccluder(aabb, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
             return;
         }
         if (identifier == HOMOGENOUS) {
@@ -1441,14 +1478,14 @@ public final class MaterialsData {
         byte identifier = getIdentifier(startIndex);
         int nextSize = 1 << --sizeBits;
         if (identifier == SPLITTER) {
-            getLargestOpaqueAABB(aabb, sizeBits, startIndex + SPLITTER_BYTE_SIZE, inChunkX, inChunkY, inChunkZ);
-            getLargestOpaqueAABB(aabb, sizeBits, startIndex + getOffset(startIndex + 1), inChunkX, inChunkY, inChunkZ + nextSize);
-            getLargestOpaqueAABB(aabb, sizeBits, startIndex + getOffset(startIndex + 4), inChunkX, inChunkY + nextSize, inChunkZ);
-            getLargestOpaqueAABB(aabb, sizeBits, startIndex + getOffset(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-            getLargestOpaqueAABB(aabb, sizeBits, startIndex + getOffset(startIndex + 10), inChunkX + nextSize, inChunkY, inChunkZ);
-            getLargestOpaqueAABB(aabb, sizeBits, startIndex + getOffset(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-            getLargestOpaqueAABB(aabb, sizeBits, startIndex + getOffset(startIndex + 16), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-            getLargestOpaqueAABB(aabb, sizeBits, startIndex + getOffset(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+            getLargestOpaqueAABB(aabb, sizeBits, getIndex(startIndex + 1), inChunkX, inChunkY, inChunkZ);
+            getLargestOpaqueAABB(aabb, sizeBits, getIndex(startIndex + 4), inChunkX, inChunkY, inChunkZ + nextSize);
+            getLargestOpaqueAABB(aabb, sizeBits, getIndex(startIndex + 7), inChunkX, inChunkY + nextSize, inChunkZ);
+            getLargestOpaqueAABB(aabb, sizeBits, getIndex(startIndex + 10), inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+            getLargestOpaqueAABB(aabb, sizeBits, getIndex(startIndex + 13), inChunkX + nextSize, inChunkY, inChunkZ);
+            getLargestOpaqueAABB(aabb, sizeBits, getIndex(startIndex + 16), inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+            getLargestOpaqueAABB(aabb, sizeBits, getIndex(startIndex + 19), inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+            getLargestOpaqueAABB(aabb, sizeBits, getIndex(startIndex + 22), inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
         }
     }
 
@@ -1515,10 +1552,10 @@ public final class MaterialsData {
     }
 
     // Helper functions
-    static void setOffset(ByteArrayList data, int offset, int index) {
-        data.set((byte) (offset >> 16 & 0xFF), index);
-        data.set((byte) (offset >> 8 & 0xFF), index + 1);
-        data.set((byte) (offset & 0xFF), index + 2);
+    static void setIndex(ByteArrayList data, int index, int dataIndex) {
+        data.set((byte) (index >> 16 & 0xFF), dataIndex);
+        data.set((byte) (index >> 8 & 0xFF), dataIndex + 1);
+        data.set((byte) (index & 0xFF), dataIndex + 2);
     }
 
     static byte getType(byte material) {
@@ -1529,14 +1566,14 @@ public final class MaterialsData {
 
     static byte getSplitterTypes(ByteArrayList data, int startIndex) {
         byte[] array = data.getData();
-        return (byte) ((array[startIndex + SPLITTER_BYTE_SIZE]
-                | array[startIndex + getOffset(array, startIndex + 1)]
-                | array[startIndex + getOffset(array, startIndex + 4)]
-                | array[startIndex + getOffset(array, startIndex + 7)]
-                | array[startIndex + getOffset(array, startIndex + 10)]
-                | array[startIndex + getOffset(array, startIndex + 13)]
-                | array[startIndex + getOffset(array, startIndex + 16)]
-                | array[startIndex + getOffset(array, startIndex + 19)]) & TYPE_MASK);
+        return (byte) ((array[getIndex(array, startIndex + 1)]
+                | array[getIndex(array, startIndex + 4)]
+                | array[getIndex(array, startIndex + 7)]
+                | array[getIndex(array, startIndex + 10)]
+                | array[getIndex(array, startIndex + 13)]
+                | array[getIndex(array, startIndex + 16)]
+                | array[getIndex(array, startIndex + 19)]
+                | array[getIndex(array, startIndex + 22)]) & TYPE_MASK);
     }
 
 
@@ -1564,7 +1601,7 @@ public final class MaterialsData {
     }
 
     private static int getInSplitterIndex(int inChunkX, int inChunkY, int inChunkZ, int sizeBits) {
-        return 3 * ((inChunkX >> sizeBits & 1) << 2 | (inChunkY >> sizeBits & 1) << 1 | (inChunkZ >> sizeBits & 1));
+        return 3 * ((inChunkX >> sizeBits & 1) << 2 | (inChunkY >> sizeBits & 1) << 1 | (inChunkZ >> sizeBits & 1)) + 1;
     }
 
     private static int getInSplitterIndex2D(int inChunkA, int inChunkB, int sizeBits) {
@@ -1585,7 +1622,7 @@ public final class MaterialsData {
         return (data[index] & 0xFF) << 16 | (data[index + 1] & 0xFF) << 8 | data[index + 2] & 0xFF;
     }
 
-    private static int getOffset(byte[] data, int index) {
+    private static int getIndex(byte[] data, int index) {
         return (data[index] & 0xFF) << 16 | (data[index + 1] & 0xFF) << 8 | data[index + 2] & 0xFF;
     }
 
@@ -1631,7 +1668,7 @@ public final class MaterialsData {
 
     static final byte HOMOGENOUS_BYTE_SIZE = 2;
     static final byte DETAIL_BYTE_SIZE = 9;
-    static final byte SPLITTER_BYTE_SIZE = 22;
+    static final byte SPLITTER_BYTE_SIZE = 25;
 
     static final byte HOMOGENOUS_BYTE_SIZE_2D = 2;
     static final byte DETAIL_BYTE_SIZE_2D = 5;
@@ -1641,8 +1678,8 @@ public final class MaterialsData {
     public static final byte CONTAINS_TRANSPARENT = 64;
     public static final byte CONTAINS_SELF_OCCLUDING = 32;
 
-    private static final byte IDENTIFIER_MASK = 0x03;
-    private static final byte TYPE_MASK = (byte) 0xE0;
+    static final byte IDENTIFIER_MASK = 0x03;
+    static final byte TYPE_MASK = (byte) 0xE0;
 
     private byte[] data;
     private final int totalSizeBits;

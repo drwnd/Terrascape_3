@@ -10,6 +10,7 @@ import game.server.ChunkID;
 import game.server.Game;
 import game.server.materials_data.MaterialsData;
 import game.server.generation.WorldGeneration;
+import game.server.materials_data.OldMaterialsDataConverter;
 import game.utils.Status;
 
 import java.io.File;
@@ -142,7 +143,7 @@ public final class ChunkSaver extends Saver<Chunk> {
 
     @Override
     protected int getVersionNumber() {
-        return 2;
+        return 3;
     }
 
     @Override
@@ -155,7 +156,22 @@ public final class ChunkSaver extends Saver<Chunk> {
             byte[] materials = loadByteArray();
 
             Chunk chunk = new Chunk(x, y, z, lod);
-            chunk.setMaterials(new MaterialsData(CHUNK_SIZE_BITS, materials));
+            MaterialsData materialsData = OldMaterialsDataConverter.convert(CHUNK_SIZE_BITS, materials);
+            materialsData.recomputeTypes();
+            chunk.setMaterials(materialsData);
+            return chunk;
+        }
+        if (versionNumber == 2) {
+            long x = loadLong();
+            long y = loadLong();
+            long z = loadLong();
+            int lod = loadInt();
+            byte[] materials = loadByteArray();
+
+            Chunk chunk = new Chunk(x, y, z, lod);
+            MaterialsData materialsData = OldMaterialsDataConverter.convert(CHUNK_SIZE_BITS, materials);
+            materialsData.recomputeTypes();
+            chunk.setMaterials(materialsData);
             return chunk;
         }
         return getDefault();
