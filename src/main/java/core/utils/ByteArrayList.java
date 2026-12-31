@@ -44,6 +44,10 @@ public final class ByteArrayList {
         size = data.length;
     }
 
+    public void setSize(int size) {
+        this.size = size;
+    }
+
     public void set(byte value, int index) {
         data[index] = value;
     }

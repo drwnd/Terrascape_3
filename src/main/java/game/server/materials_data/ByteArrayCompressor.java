@@ -30,8 +30,10 @@ final class ByteArrayCompressor {
         }
 
         Arrays.fill(homogenousIndices, -1);
-        knownDetailSegments.clear();
+        detailSegments.clear();
+        splitterSegments.clear();
         detailIndices.clear();
+        splitterIndices.clear();
 
         ByteBuffer byteBuffer = ByteBuffer.wrap(uncompressedMaterials);
         compressMaterials(data, byteBuffer, sizeBits, 0, 0, 0);
@@ -45,26 +47,57 @@ final class ByteArrayCompressor {
             return addDetail(data, uncompressedMaterials, inChunkX, inChunkY, inChunkZ);
 
         int nextSize = 1 << --sizeBits;
-        int index, splitterIndex = data.size();
+        int startIndex, splitterIndex = data.size();
         data.add(SPLITTER);
         data.pad(SPLITTER_BYTE_SIZE - 1);
 
-        index = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX, inChunkY, inChunkZ);
-        setIndex(data, index, splitterIndex + 1);
-        index = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX, inChunkY, inChunkZ + nextSize);
-        setIndex(data, index, splitterIndex + 4);
-        index = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX, inChunkY + nextSize, inChunkZ);
-        setIndex(data, index, splitterIndex + 7);
-        index = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-        setIndex(data, index, splitterIndex + 10);
-        index = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX + nextSize, inChunkY, inChunkZ);
-        setIndex(data, index, splitterIndex + 13);
-        index = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-        setIndex(data, index, splitterIndex + 16);
-        index = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-        setIndex(data, index, splitterIndex + 19);
-        index = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
-        setIndex(data, index, splitterIndex + 22);
+        long s0 = 0, s1 = 0, s2 = 0;
+
+        startIndex = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX, inChunkY, inChunkZ);
+        setIndex(data, startIndex, splitterIndex + 1);
+        s0 |= (long) startIndex << 40;
+
+        startIndex = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX, inChunkY, inChunkZ + nextSize);
+        setIndex(data, startIndex, splitterIndex + 4);
+        s0 |= (long) startIndex << 16;
+
+        startIndex = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX, inChunkY + nextSize, inChunkZ);
+        setIndex(data, startIndex, splitterIndex + 7);
+        s0 |= (long) startIndex >> 8;
+        s1 |= (long) startIndex << 56;
+
+        startIndex = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
+        setIndex(data, startIndex, splitterIndex + 10);
+        s1 |= (long) startIndex << 32;
+
+        startIndex = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX + nextSize, inChunkY, inChunkZ);
+        setIndex(data, startIndex, splitterIndex + 13);
+        s1 |= (long) startIndex << 8;
+
+        startIndex = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
+        setIndex(data, startIndex, splitterIndex + 16);
+        s1 |= (long) startIndex >> 16;
+        s2 |= (long) startIndex << 48;
+
+        startIndex = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
+        setIndex(data, startIndex, splitterIndex + 19);
+        s2 |= (long) startIndex << 24;
+
+        startIndex = compressMaterials(data, uncompressedMaterials, sizeBits, inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
+        setIndex(data, startIndex, splitterIndex + 22);
+        s2 |= startIndex;
+
+        long[] splitterSegmentsData = splitterSegments.getData();
+        for (int index = 0, size = splitterIndices.size(); index < size; index++) {
+            if (splitterSegmentsData[index * 3 + 0] != s0 || splitterSegmentsData[index * 3 + 1] != s1 || splitterSegmentsData[index * 3 + 2] != s2) continue;
+            data.setSize(splitterIndex);
+            return splitterIndices.get(index);
+        }
+
+        splitterSegments.add(s0);
+        splitterSegments.add(s1);
+        splitterSegments.add(s2);
+        splitterIndices.add(splitterIndex);
 
         data.set((byte) (getSplitterTypes(data, splitterIndex) | SPLITTER), splitterIndex);
         return splitterIndex;
@@ -88,8 +121,8 @@ final class ByteArrayCompressor {
     private int addDetail(ByteArrayList data, ByteBuffer uncompressedMaterials, int inChunkX, int inChunkY, int inChunkZ) {
         long materials = uncompressedMaterials.getLong(getUncompressedIndex(inChunkX, inChunkY, inChunkZ));
 
-        long[] detailSegments = knownDetailSegments.getData();
-        for (int index = 0, size = knownDetailSegments.size(); index < size; index++) {
+        long[] detailSegments = this.detailSegments.getData();
+        for (int index = 0, size = detailIndices.size(); index < size; index++) {
             if (detailSegments[index] != materials) continue;
             return detailIndices.get(index);
         }
@@ -105,7 +138,7 @@ final class ByteArrayCompressor {
         data.add((byte) materials);
 
         int detailIndex = data.size() - DETAIL_BYTE_SIZE;
-        knownDetailSegments.add(materials);
+        this.detailSegments.add(materials);
         detailIndices.add(detailIndex);
         return detailIndex;
     }
@@ -143,6 +176,8 @@ final class ByteArrayCompressor {
     }
 
     private final int[] homogenousIndices = new int[AMOUNT_OF_MATERIALS];
-    private final LongArrayList knownDetailSegments = new LongArrayList(64);
+    private final LongArrayList detailSegments = new LongArrayList(64);
+    private final LongArrayList splitterSegments = new LongArrayList(192);
     private final IntArrayList detailIndices = new IntArrayList(64);
+    private final IntArrayList splitterIndices = new IntArrayList(64);
 }
