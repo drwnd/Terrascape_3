@@ -1,7 +1,6 @@
 package game.player.rendering;
 
 import core.assets.*;
-import core.assets.identifiers.TextureIdentifier;
 import core.renderables.Renderable;
 import core.renderables.UiElement;
 import core.rendering_api.CoreObjectLoader;
@@ -12,21 +11,23 @@ import core.rendering_api.shaders.Shader;
 import core.rendering_api.shaders.TextShader;
 import core.settings.CoreFloatSettings;
 import core.settings.CoreOptionSettings;
-import core.settings.CoreToggleSettings;
 import core.settings.optionSettings.ColorOption;
 import core.settings.optionSettings.FontOption;
 import core.utils.MainThread;
 import core.utils.Vector3l;
 
 import game.assets.*;
+import game.entities.Entity;
+import game.entities.PlayerAnimator;
+import game.entities.RenderEntity;
+import game.items.Item;
 import game.player.ChatTextField;
 import game.player.Player;
 import game.player.interaction.*;
 import game.player.interaction.placeable_shapes.CapsulePlaceable;
-import game.player.movement.MovementState;
+import game.entities.movement.MovementState;
 import game.player.particles.ParticleEffect;
 import game.server.*;
-import game.server.generation.Structure;
 import game.settings.*;
 import game.utils.*;
 
@@ -34,15 +35,13 @@ import org.joml.*;
 
 import java.awt.*;
 import java.lang.Math;
+import java.nio.file.Path;
 import java.util.ArrayList;
 
 import static game.utils.Constants.*;
 import static org.lwjgl.opengl.GL46.*;
-import static org.lwjgl.glfw.GLFW.*;
 
 public final class Renderer extends Renderable {
-
-    public int renderedOpaqueModels, renderedTransparentModels, renderedGlassModels;
 
     @MainThread
     public Renderer(Player player, MeshCollector meshCollector) {
@@ -51,7 +50,7 @@ public final class Renderer extends Renderable {
         setDoAutoFocusScaling(false);
         debugLines = DebugScreenLine.getDebugLines();
 
-        renderingOptimizer = new RenderingOptimizer(meshCollector);
+        optimizer = new RenderingOptimizer(meshCollector);
         crosshair = new UiElement(new Vector2f(), new Vector2f(), Textures.CROSSHAIR);
         crosshair.setScaleWithGuiSize(false);
         crosshair.setDoAutoFocusScaling(false);
@@ -76,9 +75,8 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    public static float getRenderTime() {
-        Server server = Game.getServer();
-        float renderTime = server.getDayTime() + FloatSettings.TIME_SPEED.value() * server.getCurrentGameTickFraction();
+    public float getRenderTime(float dayTime) {
+        float renderTime = dayTime + FloatSettings.TIME_SPEED.value() * gameTickFraction;
         if (renderTime > 1.0F) renderTime -= 2.0F;
         return renderTime;
     }
@@ -90,15 +88,18 @@ public final class Renderer extends Renderable {
 
     @MainThread
     public void invalidateHologram() {
-        hologramModelsValid = false;
+        hologramModel.invalidate();
     }
 
     @MainThread
     public void reloadRenderingOptimizer() {
-        renderingOptimizer.cleanUp();
-        renderingOptimizer = new RenderingOptimizer(player.getMeshCollector());
+        optimizer.cleanUp();
+        optimizer = new RenderingOptimizer(player.getMeshCollector());
     }
 
+    public RenderingOptimizer getRenderingOptimizer() {
+        return optimizer;
+    }
 
     @MainThread
     public static void reloadShadowMaps(int ignore) {
@@ -108,56 +109,44 @@ public final class Renderer extends Renderable {
 
     @MainThread
     public static void takeScreenshot() {
-        String screenshotName = Window.takeScreenShot();
-        if (screenshotName == null) Game.getServer().sendServerMessage("Could not save Screenshot", ColorOption.RED);
-        else Game.getServer().sendServerMessage("Saved Screenshot as " + screenshotName, ColorOption.WHITE);
+        Path screenShotPath = Window.takeScreenShot();
+        if (screenShotPath == null)
+            Game.getServer().sendServerMessage("Could not save Screenshot, maybe missing permissions?", ColorOption.RED);
+        else Game.getServer().sendServerMessage("Saved Screenshot as " + screenShotPath, ColorOption.WHITE);
+    }
+
+    @MainThread
+    private static void setUpVoxelRendering(Shader shader, Matrix4f matrix, long x, long y, long z, float time) {
+        TextureArray materialsTexture = AssetManager.get(TextureArrays.MATERIALS);
+        shader.bind();
+        shader.setUniform("projectionViewMatrix", matrix);
+        shader.setUniform("iCameraPosition", x & ~CHUNK_SIZE_MASK, y & ~CHUNK_SIZE_MASK, z & ~CHUNK_SIZE_MASK);
+
+        shader.setUniform("textureSizes", materialsTexture.textureSizes());
+        shader.setUniform("maxTextureSize", materialsTexture.maxTextureSize());
+        shader.setUniform("nightBrightness", FloatSettings.NIGHT_BRIGHTNESS.value());
+        shader.setUniform("time", time);
+        shader.setUniform("sunDirection", getSunDirection(time));
+        shader.setTextureUniform("textures", materialsTexture);
+        shader.setTextureUniform("propertiesTextures", AssetManager.get(TextureArrays.PROPERTIES));
+
+        glEnable(GL_DEPTH_TEST);
     }
 
     @MainThread
     public static void setupOpaqueRendering(Shader shader, Matrix4f matrix, long x, long y, long z, float time) {
-        TextureArray materialsTexture = AssetManager.get(TextureArrays.MATERIALS);
-        shader.bind();
-        shader.setUniform("projectionViewMatrix", matrix);
-        shader.setUniform("iCameraPosition", x & ~CHUNK_SIZE_MASK, y & ~CHUNK_SIZE_MASK, z & ~CHUNK_SIZE_MASK);
-
-        shader.setUniform("textures", 0);
-        shader.setUniform("propertiesTextures", 1);
-        shader.setUniform("nightBrightness", FloatSettings.NIGHT_BRIGHTNESS.value());
-        shader.setUniform("time", time);
-        shader.setUniform("sunDirection", getSunDirection(time));
-        shader.setUniform("textureSizes", materialsTexture.textureSizes());
-        shader.setUniform("maxTextureSize", materialsTexture.maxTextureSize());
-
-        glEnable(GL_DEPTH_TEST);
+        setUpVoxelRendering(shader, matrix, x, y, z, time);
         glEnable(GL_CULL_FACE);
         glEnable(GL_STENCIL_TEST);
         glDisable(GL_BLEND);
         glDepthMask(true);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, materialsTexture.id());
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, AssetManager.get(TextureArrays.PROPERTIES).id());
     }
 
     @MainThread
     public static void setUpTransparentRendering(Shader shader, Matrix4f matrix, long x, long y, long z, float time) {
-        TextureArray materialsTexture = AssetManager.get(TextureArrays.MATERIALS);
-        shader.bind();
-        shader.setUniform("projectionViewMatrix", matrix);
-        shader.setUniform("iCameraPosition", x & ~CHUNK_SIZE_MASK, y & ~CHUNK_SIZE_MASK, z & ~CHUNK_SIZE_MASK);
-
-        shader.setUniform("textures", 0);
-        shader.setUniform("nightBrightness", FloatSettings.NIGHT_BRIGHTNESS.value());
-        shader.setUniform("time", time);
-        shader.setUniform("sunDirection", getSunDirection(time));
-        shader.setUniform("textureSizes", materialsTexture.textureSizes());
-        shader.setUniform("maxTextureSize", materialsTexture.maxTextureSize());
-
-        glEnable(GL_DEPTH_TEST);
+        setUpVoxelRendering(shader, matrix, x, y, z, time);
         glDisable(GL_STENCIL_TEST);
         glDisable(GL_CULL_FACE);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, materialsTexture.id());
     }
 
     @MainThread
@@ -167,9 +156,9 @@ public final class Renderer extends Renderable {
         shader.setUniform("projectionViewMatrix", matrix);
         shader.setUniform("iCameraPosition", x & ~CHUNK_SIZE_MASK, y & ~CHUNK_SIZE_MASK, z & ~CHUNK_SIZE_MASK);
 
-        shader.setUniform("textures", 0);
         shader.setUniform("textureSizes", materialsTexture.textureSizes());
         shader.setUniform("maxTextureSize", materialsTexture.maxTextureSize());
+        shader.setTextureUniform("textures", materialsTexture);
 
         glEnable(GL_DEPTH_TEST);
         glEnable(GL_BLEND);
@@ -177,19 +166,29 @@ public final class Renderer extends Renderable {
         glEnable(GL_CULL_FACE);
         glBlendFunc(GL_ZERO, GL_SRC_COLOR);
         glDepthMask(false);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, materialsTexture.id());
     }
 
     @MainThread
     private void setUpShadowMappedRendering(Shader shader) {
-        shader.setUniform("shadowMap", 2);
-        shader.setUniform("shadowColor", 3);
         shader.setUniform("sunMatrices", sunMatrices);
-        glActiveTexture(GL_TEXTURE2);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, shadowTexture);
-        glActiveTexture(GL_TEXTURE3);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, shadowColorTexture);
+        shader.setTextureUniform("shadowMap", GL_TEXTURE_2D_ARRAY, shadowTexture);
+        shader.setTextureUniform("shadowColor", GL_TEXTURE_2D_ARRAY, shadowColorTexture);
+    }
+
+    @MainThread
+    private void setupEntityRendering(Shader shader, Position cameraPosition, Matrix4f projectionViewMatrix) {
+        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
+
+        shader.bind();
+        setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
+        setUpShadowMappedRendering(shader);
+        shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
+        shader.setUniform("image", 4);
+        shader.setUniform("flags", getFlags(cameraPosition));
+        shader.setUniform("shadowIndices", 0, maxShadowCascade);
+
+        glDisable(GL_STENCIL_TEST);
+        glDisable(GL_CULL_FACE);
     }
 
 
@@ -197,24 +196,36 @@ public final class Renderer extends Renderable {
     @MainThread
     protected void renderSelf(Vector2f position, Vector2f size) {
         glDepthFunc(GL_GREATER);
+        boolean useBufferFence = ToggleSettings.USE_BUFFER_FENCE.value();
 
-        Camera camera = player.getCamera();
-        Position toRenderPlayerPosition = player.updateFrame();
-        Matrix4f projectionViewMatrix = Transformation.getProjectionViewMatrix(camera);
-        Position cameraPosition = player.getCamera().getPosition();
+        if (useBufferFence && bufferFence != 0) {
+            glClientWaitSync(bufferFence, GL_SYNC_FLUSH_COMMANDS_BIT, GL_TIMEOUT_IGNORED);
+            glDeleteSync(bufferFence);
+            bufferFence = 0;
+        }
 
-        Model playerCharacter = AssetManager.get(Models.PLAYER_MODEL);
         float frameTime = frameTimes.size() >= 2 ? (frameTimes.getLast() - frameTimes.get(frameTimes.size() - 2)) / 1_000_000F : 0;
-        animationTimer = player.getMovement().getState().applyAnimation(playerCharacter, player.getCamera(), animationTimer, frameTime);
-        player.applyAnimation(playerCharacter);
+        Server server = Game.getServer();
+        synchronized (server) {
+            renderTime = getRenderTime(server.getDayTime());
+            currentGameTick = server.getCurrentGameTick();
+            gameTickFraction = Math.clamp(server.getCurrentGameTickFraction(), 0, 1);
+        }
+        synchronized (Game.getWorld().entities) {
+            for (Entity entity : Game.getWorld().entities) entity.updateFrame(frameTime, currentGameTick, gameTickFraction);
+        }
+        Camera camera = player.getCamera();
+        Position cameraPosition = player.getCamera().getPosition();
+        Matrix4f projectionViewMatrix = Transformation.getProjectionViewMatrix(camera, cameraPosition);
 
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         if (ToggleSettings.CULLING_COMPUTATION.value()) {
             if (OptionSettings.OCCLUSION_CULLING.value() == RenderingOptimizer.OcclusionCullingOptions.AGGRESSIVE)
-                renderingOptimizer.computeVisibility(player, lastCameraPosition, lastProjectionViewMatrix);
-            else renderingOptimizer.computeVisibility(player, cameraPosition, projectionViewMatrix);
+                optimizer.computeVisibility(player, lastCameraPosition, lastProjectionViewMatrix);
+            else optimizer.computeVisibility(player, cameraPosition, projectionViewMatrix);
+            if (useBufferFence) bufferFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition);
         }
-        if (ToggleSettings.USE_SHADOW_MAPPING.value()) computeShadowMap(cameraPosition, toRenderPlayerPosition);
 
         lastProjectionViewMatrix = projectionViewMatrix;
         lastCameraPosition = cameraPosition;
@@ -227,32 +238,38 @@ public final class Renderer extends Renderable {
         renderSkybox(camera);
         renderOpaqueGeometry(cameraPosition, projectionViewMatrix);
         renderOpaqueParticles(cameraPosition, projectionViewMatrix);
-        renderPlayerCharacter(cameraPosition, projectionViewMatrix, toRenderPlayerPosition);
+        renderEntities(cameraPosition, projectionViewMatrix);
 
-        glDrawBuffers(GL_COLOR_ATTACHMENT0);
-        if (ToggleSettings.USE_AMBIENT_OCCLUSION.value() && IntSettings.AMBIENT_OCCLUSION_SAMPLES.value() > 0)
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        int currentFrameBuffer;
+        if (ToggleSettings.USE_AMBIENT_OCCLUSION.value() && IntSettings.AMBIENT_OCCLUSION_SAMPLES.value() > 0) {
             applyAmbientOcclusion(cameraPosition, projectionViewMatrix);
+            currentFrameBuffer = aoFramebuffer;
+        } else currentFrameBuffer = framebuffer;
+        glPolygonMode(GL_FRONT_AND_BACK, ToggleSettings.X_RAY.value() ? GL_LINE : GL_FILL);
 
         startTransparentRendering();
         renderTransparentGeometry(cameraPosition, projectionViewMatrix);
-        finishTransparentRendering();
+        finishTransparentRendering(currentFrameBuffer);
 
         glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
         renderGlass(cameraPosition, projectionViewMatrix);
         renderGlassParticles(cameraPosition, projectionViewMatrix);
         renderPlaceableHologram(cameraPosition, projectionViewMatrix);
-        glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1});
+        glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
 
         glDisable(GL_STENCIL_TEST);
+        glReadBuffer(GL_COLOR_ATTACHMENT0);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glBlitNamedFramebuffer(framebuffer, 0,
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glBlitNamedFramebuffer(currentFrameBuffer, 0,
                 0, 0, Window.getWidth(), Window.getHeight(),
                 0, 0, Window.getWidth(), Window.getHeight(),
                 GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
         if (ToggleSettings.RENDER_OCCLUDERS.value()) renderOccluders(cameraPosition, projectionViewMatrix);
         if (ToggleSettings.RENDER_OCCLUDEES.value()) renderOccludees(cameraPosition, projectionViewMatrix);
+        if (ToggleSettings.RENDER_ENTITY_HITBOXES.value()) renderEntityHitboxes(cameraPosition, projectionViewMatrix);
         if (ToggleSettings.RENDER_DEPTH_MAP.value()) renderDebugTexture2D(depthTexture);
         if (ToggleSettings.RENDER_SHADOW_MAP.value()) renderDebugTexture3D(shadowTexture, IntSettings.DEBUG_VISUALIZATION_LOD.value(), true);
         if (ToggleSettings.RENDER_SHADOW_COLORS.value()) renderDebugTexture3D(shadowColorTexture, IntSettings.DEBUG_VISUALIZATION_LOD.value(), false);
@@ -282,8 +299,6 @@ public final class Renderer extends Renderable {
     protected void resizeSelfTo(int width, int height) {
         if (width == 0 || height == 0) return;
 
-        reloadRenderingOptimizer();
-
         deleteFrameBuffers();
         deleteTextures();
 
@@ -296,7 +311,7 @@ public final class Renderer extends Renderable {
     public void deleteSelf() {
         deleteFrameBuffers();
         deleteTextures();
-        renderingOptimizer.cleanUp();
+        optimizer.cleanUp();
     }
 
 
@@ -316,11 +331,7 @@ public final class Renderer extends Renderable {
         glDisable(GL_STENCIL_TEST);
         glDisable(GL_BLEND);
         glDisable(GL_DITHER);
-        glPolygonMode(GL_FRONT_AND_BACK, ToggleSettings.TOGGLE_X_RAY.value() ? GL_LINE : GL_FILL);
-        if (vSync != CoreToggleSettings.V_SYNC.value()) {
-            vSync = CoreToggleSettings.V_SYNC.value();
-            glfwSwapInterval(vSync ? 1 : 0);
-        }
+        glPolygonMode(GL_FRONT_AND_BACK, ToggleSettings.X_RAY.value() ? GL_LINE : GL_FILL);
 
         float crosshairSize = FloatSettings.CROSSHAIR_SIZE.value();
         crosshair.setOffsetToParent(0.5F - crosshairSize * 0.5F, 0.5F - crosshairSize * 0.5F * Window.getAspectRatio());
@@ -328,23 +339,18 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private static void renderSkybox(Camera camera) {
+    private void renderSkybox(Camera camera) {
         Shader shader = AssetManager.get(Shaders.SKYBOX);
 
         shader.bind();
-        shader.setUniform("dayTexture", 0);
-        shader.setUniform("nightTexture", 1);
-        shader.setUniform("time", getRenderTime());
+        shader.setUniform("time", renderTime);
         shader.setUniform("projectionViewMatrix", Transformation.createProjectionRotationMatrix(camera));
+        shader.setTextureUniform("dayTexture", AssetManager.get(Textures.DAY_SKY));
+        shader.setTextureUniform("nightTexture", AssetManager.get(Textures.NIGHT_SKY));
 
         glBindVertexArray(AssetManager.get(VertexArrays.SKYBOX).id());
         glEnableVertexAttribArray(0);
         glEnableVertexAttribArray(1);
-
-        glActiveTexture(GL_TEXTURE0);
-        AssetManager.get(Textures.DAY_SKY).bind();
-        glActiveTexture(GL_TEXTURE1);
-        AssetManager.get(Textures.NIGHT_SKY).bind();
 
         glDepthMask(false);
         glDisable(GL_DEPTH_TEST);
@@ -357,17 +363,14 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private void computeShadowMap(Position cameraPosition, Position playerPosition) {
+    private void computeShadowMap(Position cameraPosition) {
         currentShadowIndex = (currentShadowIndex + 1) % shadowFramebuffers.length;
-        float renderTime = getRenderTime();
-
         shadowSnapshotPositions[currentShadowIndex] = cameraPosition;
+        int shadowLod = SHADOW_LOD + currentShadowIndex;
+        Vector3f sunDirection = Transformation.getSunDirection(renderTime).mul(-4096);
         for (int cascade = 0; cascade < sunMatrices.length; cascade++)
             Transformation.updateSunMatrix(sunMatrices[cascade], shadowSnapshotPositions[cascade], cameraPosition, renderTime, cascade);
-
-        Vector3f sunDirection = Transformation.getSunDirection(renderTime).mul(-4096);
-        int shadowLod = SHADOW_LOD + currentShadowIndex;
-        if (shadowLod >= Game.getWorld().LOD_COUNT) return;
+        if (shadowLod >= optimizer.LOD_COUNT) return;
 
         glViewport(0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
         glBindFramebuffer(GL_FRAMEBUFFER, shadowFramebuffers[currentShadowIndex]);
@@ -382,29 +385,32 @@ public final class Renderer extends Renderable {
         glEnable(GL_CULL_FACE);
         glDisable(GL_BLEND);
 
-
+        optimizer.computeShadowMappingCommands(shadowLod, sunDirection);
         {
+            int startIndex = optimizer.getOpaqueShadowStartIndex();
             Shader shader = AssetManager.get(Shaders.CHUNK_SHADOW);
             shader.bind();
             shader.setUniform("lodSize", 1 << shadowLod);
             shader.setUniform("projectionViewMatrix", sunMatrices[currentShadowIndex]);
+            shader.setUniform("positionStartIndex", startIndex);
             shader.setUniform("iCameraPosition",
                     cameraPosition.longX & ~CHUNK_SIZE_MASK,
                     cameraPosition.longY & ~CHUNK_SIZE_MASK,
                     cameraPosition.longZ & ~CHUNK_SIZE_MASK);
 
-            renderingOptimizer.populateOpaqueShadowIndirectBuffer(shadowLod, renderTime);
-
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getShadowIndirectBuffer());
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getShadowPositionBuffer());
+            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getShadowIndirectBuffer());
+            glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
-            int drawCount = renderingOptimizer.getShadowDrawCount();
-            glBindVertexArray(AssetManager.get(VertexArrays.SKYBOX).id());
-            glMultiDrawArraysIndirect(GL_TRIANGLES, 0, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = IntSettings.LOD_COUNT.max() * 3L * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD * 3;
+            glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         } // Opaque chunk Shadows
 
         if (ToggleSettings.PARTICLES_CAST_SHADOWS.value() && currentShadowIndex == 0) {
-            long currentTick = Game.getServer().getCurrentGameTick();
             Shader shader = AssetManager.get(Shaders.PARTICLE_SHADOW);
             shader.bind();
             shader.setUniform("projectionViewMatrix", sunMatrices[currentShadowIndex]);
@@ -412,40 +418,43 @@ public final class Renderer extends Renderable {
                     cameraPosition.longX & ~CHUNK_SIZE_MASK,
                     cameraPosition.longY & ~CHUNK_SIZE_MASK,
                     cameraPosition.longZ & ~CHUNK_SIZE_MASK);
-            shader.setUniform("gameTickFraction", Game.getServer().getCurrentGameTickFraction());
             shader.setUniform("viewPosition", sunDirection.x, sunDirection.y, sunDirection.z);
-            renderParticles(shader, currentTick, true);
+            renderParticles(shader, true);
         }
 
         if (ToggleSettings.PLAYER_CASTS_SHADOWS.value() && currentShadowIndex == 0) {
             Shader shader = AssetManager.get(Shaders.MODEL_SHADOW);
             shader.bind();
-            renderPlayerCharacter(shader, cameraPosition, playerPosition, sunMatrices[currentShadowIndex]);
+            renderEntitiesWithoutTextures(shader, cameraPosition, sunMatrices[currentShadowIndex]);
         }
 
         glColorMask(true, true, true, true);
         glDepthMask(false);
 
         if (ToggleSettings.GLASS_CASTS_SHADOWS.value()) {
+            int startIndex = optimizer.getGlassShadowStartIndex();
             Shader shader = AssetManager.get(Shaders.GLASS);
             setUpGlassRendering(shader, sunMatrices[currentShadowIndex], cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
             shader.setUniform("lodSize", 1 << shadowLod);
+            shader.setUniform("positionStartIndex", startIndex);
 
-            renderingOptimizer.populateGlassShadowIndirectBuffer(shadowLod);
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getShadowIndirectBuffer());
+            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getShadowPositionBuffer());
+            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getShadowIndirectBuffer());
+            glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
-            int drawCount = renderingOptimizer.getShadowDrawCount();
-            glMultiDrawArraysIndirect(GL_TRIANGLES, 0, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = (1 + IntSettings.LOD_COUNT.max() * 3L) * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD;
+            glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
 
         if (ToggleSettings.GLASS_CASTS_SHADOWS.value() && ToggleSettings.PARTICLES_CAST_SHADOWS.value() && currentShadowIndex == 0) {
-            long currentTick = Game.getServer().getCurrentGameTick();
             Shader shader = AssetManager.get(Shaders.GLASS_PARTICLE);
             setUpGlassRendering(shader, sunMatrices[currentShadowIndex], cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
-            shader.setUniform("gameTickFraction", Game.getServer().getCurrentGameTickFraction());
             shader.setUniform("viewPosition", sunDirection.x, sunDirection.y, sunDirection.z);
-            renderParticles(shader, currentTick, false);
+            renderParticles(shader, false);
         }
 
         glDepthMask(true);
@@ -454,125 +463,161 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void renderOpaqueGeometry(Position cameraPosition, Matrix4f projectionViewMatrix) {
-        renderedOpaqueModels = 0;
-
         Shader shader = AssetManager.get(Shaders.OPAQUE_GEOMETRY);
-        setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, getRenderTime());
+        setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
+
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getOpaqueIndirectBuffer());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getPositionBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
+        glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
         int flags = getFlags(cameraPosition);
-        int maxShadowLod = SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
-        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), Game.getWorld().LOD_COUNT - SHADOW_LOD);
+        int maxShadowLod = getMaxShadowLod();
+        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
-        for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
+        for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
+            int startIndex = optimizer.getOpaqueStartIndex() + lod * optimizer.CHUNKS_PER_LOD * 7;
             glStencilFunc(GL_GEQUAL, lodCount - lod, 0xFF);
             shader.setUniform("lodSize", 1 << lod);
             shader.setUniform("flags", flags & (lod > maxShadowLod ? ~DO_SHADOW_MAPPING_BIT : -1));
             shader.setUniform("shadowIndices", Math.max(0, lod - SHADOW_LOD), maxShadowCascade);
+            shader.setUniform("positionStartIndex", startIndex);
 
-            long start = renderingOptimizer.getOpaqueLodStart(lod);
-            int drawCount = renderingOptimizer.getOpaqueLodDrawCount(lod);
-            renderedOpaqueModels += drawCount / 6;
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = (long) lod * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD * 7;
 
-            glMultiDrawArraysIndirect(GL_TRIANGLES, start, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
     }
 
     @MainThread
     private void renderOpaqueParticles(Position cameraPosition, Matrix4f projectionViewMatrix) {
         Shader shader = AssetManager.get(Shaders.OPAQUE_PARTICLE);
-        setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, getRenderTime());
+        setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
         setUpShadowMappedRendering(shader);
         glDisable(GL_STENCIL_TEST);
 
-        long currentTick = Game.getServer().getCurrentGameTick();
-        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), Game.getWorld().LOD_COUNT - SHADOW_LOD);
+        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
-        shader.setUniform("gameTickFraction", Game.getServer().getCurrentGameTickFraction());
         shader.setUniform("flags", getFlags(cameraPosition));
         shader.setUniform("viewPosition", cameraPosition.getInChunkPosition());
         shader.setUniform("shadowIndices", 0, maxShadowCascade);
 
-        renderParticles(shader, currentTick, true);
+        renderParticles(shader, true);
     }
 
     @MainThread
-    private void renderPlayerCharacter(Position cameraPosition, Matrix4f projectionViewMatrix, Position playerPosition) {
-        if (ToggleSettings.HIDE_BODY_IN_FIRST_PERSON.value() && OptionSettings.PERSPECTIVE.value() == Camera.Perspective.FIRST_PERSON) return;
-        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), Game.getWorld().LOD_COUNT - SHADOW_LOD);
+    private void renderEntities(Position cameraPosition, Matrix4f projectionViewMatrix) {
         Shader shader = AssetManager.get(Shaders.MODEL);
-        shader.bind();
-        setupOpaqueRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, getRenderTime());
-        setUpShadowMappedRendering(shader);
-        shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
-        shader.setUniform("image", 0);
-        shader.setUniform("flags", getFlags(cameraPosition));
-        shader.setUniform("shadowIndices", 0, maxShadowCascade);
-
-        glDisable(GL_STENCIL_TEST);
-        glDisable(GL_CULL_FACE);
-        glActiveTexture(GL_TEXTURE0);
-        AssetManager.get((TextureIdentifier) OptionSettings.SKIN.value()).bind();
-
-        if (OptionSettings.PERSPECTIVE.value() == Camera.Perspective.FIRST_PERSON) {
-            Model playerCharacter = AssetManager.get(Models.PLAYER_MODEL);
+        setupEntityRendering(shader, cameraPosition, projectionViewMatrix);
+        if (OptionSettings.PERSPECTIVE.value() == Camera.Perspective.FIRST_PERSON && player.canRender()) {
             MovementState state = player.getMovement().getState();
-            if (state.hideHeadInFirstPerson()) playerCharacter.transforms()[Models.HEAD].zero();
-            if (state.hideBodyInFirstPerson()) playerCharacter.transforms()[Models.BODY].zero();
+            Matrix4f[] transforms = player.getRenderEntity().parentedTransforms();
+            if (state.hideHeadInFirstPerson()) transforms[PlayerAnimator.HEAD].zero();
+            if (state.hideBodyInFirstPerson()) transforms[PlayerAnimator.BODY].zero();
+            if (ToggleSettings.HIDE_BODY_IN_FIRST_PERSON.value())
+                for (int index = 0; index < transforms.length; index++)
+                    if (index != PlayerAnimator.RIGHT_ARM) transforms[index].zero();
         }
-
-        renderPlayerCharacter(shader, cameraPosition, playerPosition, projectionViewMatrix);
-        glEnable(GL_CULL_FACE);
+        renderEntities(shader, cameraPosition, projectionViewMatrix);
     }
 
     @MainThread
-    private static void renderPlayerCharacter(Shader shader, Position cameraPosition, Position playerPosition, Matrix4f matrix) {
-        Model playerCharacter = AssetManager.get(Models.PLAYER_MODEL);
+    private void renderEntitiesWithoutTextures(Shader shader, Position cameraPosition, Matrix4f matrix) {
         Vector3l cameraChunkPosition = new Vector3l(
                 cameraPosition.longX & ~CHUNK_SIZE_MASK,
                 cameraPosition.longY & ~CHUNK_SIZE_MASK,
                 cameraPosition.longZ & ~CHUNK_SIZE_MASK);
 
         shader.setUniform("projectionViewMatrix", matrix);
-        shader.setUniform("position",
-                (playerPosition.longX - cameraChunkPosition.x) + playerPosition.fractionX,
-                (playerPosition.longY - cameraChunkPosition.y) + playerPosition.fractionY,
-                (playerPosition.longZ - cameraChunkPosition.z) + playerPosition.fractionZ
-        );
-        shader.setUniform("transformations", playerCharacter.transforms());
+        synchronized (Game.getWorld().entities) {
+            for (Entity entity : Game.getWorld().entities) {
+                if (!entity.canRender()) continue;
+                renderEntity(entity, shader, cameraChunkPosition);
+            }
+        }
+    }
 
-        glBindVertexArray(playerCharacter.guiElement().vao());
+    @MainThread
+    private void renderEntities(Shader shader, Position cameraPosition, Matrix4f matrix) {
+        Vector3l cameraChunkPosition = new Vector3l(
+                cameraPosition.longX & ~CHUNK_SIZE_MASK,
+                cameraPosition.longY & ~CHUNK_SIZE_MASK,
+                cameraPosition.longZ & ~CHUNK_SIZE_MASK);
+
+        shader.setUniform("projectionViewMatrix", matrix);
+        synchronized (Game.getWorld().entities) {
+            for (Entity entity : Game.getWorld().entities) {
+                if (!entity.canRender()) continue;
+                glActiveTexture(shader.getNextAvailableTextureIndex());
+                AssetManager.get(entity.getRenderEntity().getTextureIdentifier()).bind();
+                renderEntity(entity, shader, cameraChunkPosition);
+            }
+        }
+    }
+
+    @MainThread
+    private void renderEntity(Entity entity, Shader shader, Vector3l cameraChunkPosition) {
+        Position position = entity.getToRenderPosition();
+        RenderEntity renderEntity = entity.getRenderEntity();
+        shader.setUniform("position",
+                (position.longX - cameraChunkPosition.x) + position.fractionX,
+                (position.longY - cameraChunkPosition.y) + position.fractionY,
+                (position.longZ - cameraChunkPosition.z) + position.fractionZ
+        );
+        shader.setUniform("transformations", renderEntity.parentedTransforms());
+
+        glBindVertexArray(renderEntity.guiElement().vao());
         glEnableVertexAttribArray(0);
         glEnableVertexAttribArray(1);
         glEnableVertexAttribArray(2);
 
-        glDrawArrays(GL_TRIANGLES, 0, playerCharacter.guiElement().vertexCount());
+        glDrawElements(GL_TRIANGLES, renderEntity.guiElement().vertexCount(), GL_UNSIGNED_INT, 0);
+
+        StructureModel heldItemModel = renderEntity.getHeldItemModel();
+        if (!heldItemModel.canRender()) return;
+        Matrix4f modelMatrix = entity.getHeldItem().getModelMatrixWhenHeld(entity.getHandPosition(), currentGameTick, gameTickFraction);
+        Matrix4f parentTransform = renderEntity.parentedTransforms()[entity.getArmTransformIndex()];
+        parentTransform.mul(modelMatrix, modelMatrix);
+
+        shader.setUniform("transformations", modelMatrix);
+
+        glBindVertexArray(heldItemModel.getBuffer());
+        glEnableVertexAttribArray(0);
+        glEnableVertexAttribArray(1);
+        glEnableVertexAttribArray(2);
+
+        glDrawElements(GL_TRIANGLES, heldItemModel.getVertexCount(), GL_UNSIGNED_INT, 0);
     }
 
     @MainThread
     private void applyAmbientOcclusion(Position cameraPosition, Matrix4f projectionViewMatrix) {
+        glBindFramebuffer(GL_FRAMEBUFFER, aoFramebuffer);
+        glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
+        glClear(GL_COLOR_BUFFER_BIT);
+
         GuiShader shader = (GuiShader) AssetManager.get(Shaders.SSAO);
         shader.bind();
-        shader.setUniform("colorTexture", 0);
-        shader.setUniform("intPosTexture", 1);
         shader.setUniform("screenSize", Window.getWidth(), Window.getHeight());
-
         shader.setUniform("projectionViewMatrix", projectionViewMatrix);
         shader.setUniform("inChunkPosition", (float) (cameraPosition.longX & CHUNK_SIZE_MASK), cameraPosition.longY & CHUNK_SIZE_MASK, cameraPosition.longZ & CHUNK_SIZE_MASK);
         shader.setUniform("samples", IntSettings.AMBIENT_OCCLUSION_SAMPLES.value());
+        shader.setTextureUniform("colorTexture", GL_TEXTURE_2D, colorTexture);
+        shader.setTextureUniform("intPosTexture", GL_TEXTURE_2D, intPosTexture);
 
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, colorTexture);
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, intPosTexture);
         glDisable(GL_BLEND);
         glDisable(GL_STENCIL_TEST);
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(false);
 
         shader.flipNextDrawVertically();
         shader.drawFullScreenQuad();
+
+        glDepthMask(true);
     }
 
     @MainThread
@@ -590,50 +635,49 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void renderTransparentGeometry(Position cameraPosition, Matrix4f projectionViewMatrix) {
-        renderedTransparentModels = 0;
-
         Shader shader = AssetManager.get(Shaders.TRANSPARENT);
-        setUpTransparentRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, getRenderTime());
+        setUpTransparentRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ, renderTime);
         setUpShadowMappedRendering(shader);
         shader.setUniform("cameraPosition", cameraPosition.getInChunkPosition());
+
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getTransparentIndirectBuffer());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getPositionBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
+        glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
 
         int flags = getFlags(cameraPosition);
-        int maxShadowLod = SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
-        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), Game.getWorld().LOD_COUNT - SHADOW_LOD);
+        int maxShadowLod = getMaxShadowLod();
+        int maxShadowCascade = Math.min(IntSettings.SHADOW_CASCADES_COUNT.value(), optimizer.LOD_COUNT - SHADOW_LOD);
 
-        for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
+        for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
+            int startIndex = optimizer.getTransparentStartIndex() + lod * optimizer.CHUNKS_PER_LOD;
             shader.setUniform("lodSize", 1 << lod);
             shader.setUniform("flags", flags & (lod > maxShadowLod ? ~DO_SHADOW_MAPPING_BIT : -1));
             shader.setUniform("shadowIndices", Math.max(0, lod - 1), maxShadowCascade);
+            shader.setUniform("positionStartIndex", startIndex);
 
-            long start = renderingOptimizer.getTransparentLodStart(lod);
-            int drawCount = renderingOptimizer.getTransparentLodDrawCount(lod);
-            renderedTransparentModels += drawCount;
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = (long) (lod + IntSettings.LOD_COUNT.max()) * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD;
 
-            glMultiDrawArraysIndirect(GL_TRIANGLES, start, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
     }
 
     @MainThread
-    private void finishTransparentRendering() {
+    private void finishTransparentRendering(int drawFramebuffer) {
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_STENCIL_TEST);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
         glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
 
         GuiShader shader = (GuiShader) AssetManager.get(Shaders.TRANSPARENCY_APPLIER);
         shader.bind();
-        shader.setUniform("accumulationTexture", 0);
-        shader.setUniform("revealTexture", 1);
-
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, accumulationTexture);
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, revealTexture);
+        shader.setTextureUniform("accumulationTexture", GL_TEXTURE_2D, accumulationTexture);
+        shader.setTextureUniform("revealTexture", GL_TEXTURE_2D, revealTexture);
 
         shader.flipNextDrawVertically();
         shader.drawFullScreenQuad();
@@ -641,22 +685,26 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void renderGlass(Position cameraPosition, Matrix4f projectionViewMatrix) {
-        renderedGlassModels = 0;
-
         Shader shader = AssetManager.get(Shaders.GLASS);
         setUpGlassRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
-        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, renderingOptimizer.getGlassIndirectBuffer());
 
-        for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, player.getMeshCollector().getBuffer());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, optimizer.getPositionBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getIndirectBuffer());
+        glBindBuffer(GL_PARAMETER_BUFFER, optimizer.getCounterBuffer());
+
+        for (int lod = 0, lodCount = optimizer.LOD_COUNT; lod < lodCount; lod++) {
+            int startIndex = optimizer.getGlassStartIndex() + lod * optimizer.CHUNKS_PER_LOD;
             glStencilFunc(GL_GEQUAL, lodCount - lod, 0xFF);
             shader.setUniform("lodSize", 1 << lod);
+            shader.setUniform("positionStartIndex", startIndex);
 
-            long start = renderingOptimizer.getGlassLodStart(lod);
-            int drawCount = renderingOptimizer.getGlassLodDrawCount(lod);
-            renderedGlassModels += drawCount;
+            long start = (long) startIndex * RenderingOptimizer.INDIRECT_COMMAND_SIZE;
+            long drawCount = (lod + IntSettings.LOD_COUNT.max() * 2L) * Integer.BYTES;
+            int maxDrawCount = optimizer.CHUNKS_PER_LOD;
 
-            glMultiDrawArraysIndirect(GL_TRIANGLES, start, drawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
         }
     }
 
@@ -665,19 +713,17 @@ public final class Renderer extends Renderable {
         Shader shader = AssetManager.get(Shaders.GLASS_PARTICLE);
         setUpGlassRendering(shader, projectionViewMatrix, cameraPosition.longX, cameraPosition.longY, cameraPosition.longZ);
         glDisable(GL_STENCIL_TEST);
-        long currentTick = Game.getServer().getCurrentGameTick();
-        shader.setUniform("gameTickFraction", Game.getServer().getCurrentGameTickFraction());
         shader.setUniform("viewPosition", cameraPosition.getInChunkPosition());
-
-        renderParticles(shader, currentTick, false);
+        renderParticles(shader, false);
     }
 
     @MainThread
-    private void renderParticles(Shader shader, long currentTick, boolean opaque) {
+    private void renderParticles(Shader shader, boolean opaque) {
         for (ParticleEffect particleEffect : player.getParticleCollector().getParticleEffects()) {
             if (particleEffect.isOpaque() != opaque) continue;
             shader.setUniform("lifeTimeTicks", particleEffect.lifeTimeTicks());
-            shader.setUniform("aliveTicks", (int) (currentTick - particleEffect.spawnTick()));
+            shader.setUniform("aliveTicks", (int) (currentGameTick - particleEffect.spawnTick()));
+            shader.setUniform("gameTickFraction", gameTickFraction);
             shader.setUniform("startPosition", particleEffect.x(), particleEffect.y(), particleEffect.z());
             glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, particleEffect.buffer());
             glDrawArraysInstanced(GL_TRIANGLES, 0, 9, particleEffect.count());
@@ -686,20 +732,21 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void renderPlaceableHologram(Position cameraPosition, Matrix4f projectionViewMatrix) {
-        Target currentTarget = Target.getPlayerTarget();
-        Target lockedTarget = player.getInteractionHandler().getLockedTarget();
-        Target startTarget = player.getInteractionHandler().getStartTarget();
+        VoxelTarget currentTarget = VoxelTarget.getPlayerTarget();
+        VoxelTarget lockedTarget = player.getInteractionHandler().getLockedTarget();
+        VoxelTarget startTarget = player.getInteractionHandler().getStartTarget();
         PlacingState state = player.getInteractionHandler().getState(currentTarget);
+        Item heldItem = player.getHeldItem();
 
         if (!state.shouldRender()) return;
         switch (state) {
-            case REPEAT -> renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget, currentTarget, player.getHeldPlaceable());
-            case REPEAT_LOCKED -> renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget, lockedTarget, player.getHeldPlaceable());
+            case REPEAT -> renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget, currentTarget, heldItem);
+            case REPEAT_LOCKED -> renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget, lockedTarget, heldItem);
 
             case STRUCTURE_SELECT, SHAPE ->
-                    renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget == null ? currentTarget : startTarget, currentTarget, player.getHeldPlaceable());
+                    renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget == null ? currentTarget : startTarget, currentTarget, heldItem);
             case STRUCTURE_SELECT_LOCKED ->
-                    renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget == null ? lockedTarget : startTarget, lockedTarget, player.getHeldPlaceable());
+                    renderRepeatVolumeIndicator(cameraPosition, projectionViewMatrix, startTarget == null ? lockedTarget : startTarget, lockedTarget, heldItem);
 
             case STRUCTURE_PLACE -> renderStructureVolumeIndicator(cameraPosition, projectionViewMatrix, currentTarget);
             case STRUCTURE_PLACE_LOCKED -> renderStructureVolumeIndicator(cameraPosition, projectionViewMatrix, lockedTarget);
@@ -710,10 +757,10 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private void renderCapsuleVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, Target startTarget, Target endTarget) {
+    private void renderCapsuleVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, VoxelTarget startTarget, VoxelTarget endTarget) {
         if (startTarget == null || endTarget == null) return;
 
-        CapsulePlaceable placeable = (CapsulePlaceable) player.getHeldPlaceable();
+        CapsulePlaceable placeable = (CapsulePlaceable) player.getHeldItem();
         byte material = !Input.isKeyPressed(KeySettings.SPRINT)
                 && OptionSettings.PLACE_MODE.value() != PlaceMode.BREAK_HELD_ONLY ? placeable.getMaterial() : AIR;
 
@@ -724,7 +771,7 @@ public final class Renderer extends Renderable {
         Vector3l minPosition = Utils.min(startPosition, endPosition);
 
         placeable.setStartEndPositions(startPosition, endPosition);
-        synchronizeHologramModel(placeable);
+        hologramModel.synchronizeModel(placeable.getPreferredSizePowOf2(), placeable.hashCode(), placeable.getStructure());
 
         renderHologram(cameraPosition, projectionViewMatrix, minPosition.sub(placeable.getRadius(), placeable.getRadius(), placeable.getRadius()),
                 new Matrix4f(), new int[]{NORTH, TOP, WEST, SOUTH, BOTTOM, EAST}, material,
@@ -732,28 +779,31 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private void renderStructureVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, Target target) {
-        StructurePlaceable placeable = (StructurePlaceable) player.getHeldPlaceable();
+    private void renderStructureVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, VoxelTarget target) {
+        StructurePlaceable placeable = (StructurePlaceable) player.getHeldItem();
         Vector3l position = target.offsetPosition();
         placeable.offsetPosition(position, target.side());
-        synchronizeHologramModel(placeable);
+        hologramModel.synchronizeModel(placeable.getPreferredSizePowOf2(), placeable.hashCode(), placeable.getStructure());
 
         setupHologramRendering();
         glDisable(GL_CULL_FACE);
 
+        int hologramSize = hologramModel.getSize();
         renderHologram(cameraPosition, projectionViewMatrix, position, placeable.getModelMatrix(), placeable.getSideTransform(), OUT_OF_WORLD,
                 hologramSize, hologramSize, hologramSize, 1, 1, 1);
     }
 
     @MainThread
-    private void renderRepeatVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, Target startTarget, Target currentTarget, Placeable placeable) {
-        byte material = placeable instanceof ShapePlaceable shapePlaceable
+    private void renderRepeatVolumeIndicator(Position cameraPosition, Matrix4f projectionViewMatrix, VoxelTarget startTarget, VoxelTarget currentTarget, Item item) {
+        if (startTarget == null || currentTarget == null) return;
+        byte material = item instanceof ShapePlaceable shapePlaceable
                 && !Input.isKeyPressed(KeySettings.SPRINT)
                 && OptionSettings.PLACE_MODE.value() != PlaceMode.BREAK_HELD_ONLY ? shapePlaceable.getMaterial() : AIR;
 
         Vector3l startPosition = material == AIR ? startTarget.position() : startTarget.offsetPosition();
         Vector3l endPosition = material == AIR ? currentTarget.position() : currentTarget.offsetPosition();
 
+        Placeable placeable = item instanceof Placeable ? (Placeable) item : null;
         RepeatPlaceable.offsetPositions(startPosition, endPosition, startTarget.side(), placeable);
         Vector3l minPosition = Utils.min(startPosition, endPosition);
         Vector3l maxPosition = Utils.max(startPosition, endPosition);
@@ -761,17 +811,18 @@ public final class Renderer extends Renderable {
 
         setupHologramRendering();
 
-        if (placeable instanceof ShapePlaceable shapePlaceable) {
-            synchronizeHologramModel(shapePlaceable.updateBitMap(false));
+        if (item instanceof ShapePlaceable shapePlaceable) {
+            shapePlaceable.updateBitMap(false);
+            hologramModel.synchronizeModel(shapePlaceable.getPreferredSizePowOf2(), shapePlaceable.hashCode(), shapePlaceable.getStructure());
 
-            int countX = (int) (maxPosition.x - minPosition.x) / placeable.getLengthX();
-            int countY = (int) (maxPosition.y - minPosition.y) / placeable.getLengthY();
-            int countZ = (int) (maxPosition.z - minPosition.z) / placeable.getLengthZ();
+            int countX = (int) (maxPosition.x - minPosition.x) / shapePlaceable.getLengthX();
+            int countY = (int) (maxPosition.y - minPosition.y) / shapePlaceable.getLengthY();
+            int countZ = (int) (maxPosition.z - minPosition.z) / shapePlaceable.getLengthZ();
 
             renderHologram(cameraPosition, projectionViewMatrix, minPosition, new Matrix4f(), new int[]{NORTH, TOP, WEST, SOUTH, BOTTOM, EAST}, material,
-                    placeable.getLengthX(), placeable.getLengthY(), placeable.getLengthZ(), countX, countY, countZ);
+                    shapePlaceable.getLengthX(), shapePlaceable.getLengthY(), shapePlaceable.getLengthZ(), countX, countY, countZ);
         } else {
-            Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
+            Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_SINGLE);
             shader.bind();
             shader.setUniform("iCameraPosition",
                     cameraPosition.longX & ~CHUNK_SIZE_MASK,
@@ -781,21 +832,18 @@ public final class Renderer extends Renderable {
             shader.setUniform("minPosition", minPosition);
             shader.setUniform("maxPosition", maxPosition);
 
-            glDrawArrays(GL_TRIANGLES, 0, 36);
+            glDrawArrays(GL_TRIANGLES, 0, RenderingOptimizer.AABB_VERTEX_COUNT);
         }
     }
 
     @MainThread
     private static void setupHologramRendering() {
-        TextureArray materialsTexture = AssetManager.get(TextureArrays.MATERIALS);
         glEnable(GL_DEPTH_TEST);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glEnable(GL_BLEND);
         glEnable(GL_CULL_FACE);
         glDisable(GL_STENCIL_TEST);
         glDepthMask(true);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, materialsTexture.id());
     }
 
     @MainThread
@@ -817,13 +865,13 @@ public final class Renderer extends Renderable {
         shader.setUniform("instanceSize", lengthX, lengthY, lengthZ);
         shader.setUniform("startPosition", startPosition);
 
-        shader.setUniform("textures", 0);
         shader.setUniform("textureSizes", materialsTexture.textureSizes());
         shader.setUniform("maxTextureSize", materialsTexture.maxTextureSize());
         shader.setUniform("material", material);
+        shader.setTextureUniform("textures", materialsTexture);
 
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, opaqueHologram.bufferOrStart());
-        glDrawArraysInstanced(GL_TRIANGLES, 0, opaqueHologram.vertexCountSum(), countX * countY * countZ);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, hologramModel.getBuffer());
+        glDrawArraysInstanced(GL_TRIANGLES, 0, hologramModel.getVertexCount(), countX * countY * countZ);
     }
 
     @MainThread
@@ -850,17 +898,17 @@ public final class Renderer extends Renderable {
             if (messageLines == 0) continue;
             Color color = chatMessage.color().getColor();
             String prefix = chatMessage.prefix();
-            float prefixSize = TextShader.getTextLength(prefix, defaultTextSize.x, false);
+            float prefixSize = TextShader.getTextLength(prefix, false);
 
             position.set(0.0F, (lineCount + messageLines - 1) * lineSeparation + chatHeight - scroll);
-            shader.drawText(position, prefix, color, true, false);
+            shader.drawText(position, prefix, color, false);
 
             lineCount += messageLines;
             for (String line : chatMessage.lines()) {
                 lineCount--;
                 position.set(prefixSize, lineCount * lineSeparation + chatHeight - scroll);
                 if (position.y >= 1.0F) return;
-                shader.drawText(position, line, color, true, false);
+                shader.drawText(position, line, color, false);
             }
             lineCount += messageLines;
         }
@@ -874,45 +922,39 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private void renderOccluders(Position cameraPositon, Matrix4f projectionViewMatrix) {
+    public void renderOccluders(Position cameraPosition, Matrix4f projectionViewMatrix) {
         int lod = IntSettings.DEBUG_VISUALIZATION_LOD.value();
-        if (lod < 0 || lod >= Game.getWorld().LOD_COUNT) return;
-
-        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
+        if (lod < 0 || lod >= optimizer.LOD_COUNT) return;
+        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_DEBUG);
         shader.bind();
-        setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
-        MeshCollector meshCollector = player.getMeshCollector();
+        shader.setUniform("targetLod", lod);
+        shader.setUniform("startIndex", RenderingOptimizer.getOccluderStartIndex());
+        shader.setUniform("padding", 0);
+        setUpVolumeRendering(cameraPosition, projectionViewMatrix, shader);
 
-        for (Chunk chunk : Game.getWorld().getLod(lod)) {
-            if (chunk == null || meshCollector.isIsolated(chunk.X, chunk.Y, chunk.Z, lod)) continue;
-            if ((renderingOptimizer.getVisibilityBits(lod)[chunk.INDEX >> 6] & 1L << chunk.INDEX) == 0) continue;
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, optimizer.getAABBBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getAABBIndirectBuffer());
 
-            AABB occluder = meshCollector.getOccluder(chunk.INDEX, chunk.LOD);
-            if (occluder == null) continue;
-            renderVolume(shader, chunk, occluder, lod);
-        }
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
+        glDrawArraysIndirect(GL_TRIANGLES, (long) IntSettings.LOD_COUNT.max() * RenderingOptimizer.INDIRECT_COMMAND_SIZE);
     }
 
     @MainThread
-    private void renderOccludees(Position cameraPositon, Matrix4f projectionViewMatrix) {
+    public void renderOccludees(Position cameraPosition, Matrix4f projectionViewMatrix) {
         int lod = IntSettings.DEBUG_VISUALIZATION_LOD.value();
-        if (lod < 0 || lod >= Game.getWorld().LOD_COUNT) return;
-
-        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR);
+        if (lod < 0 || lod >= optimizer.LOD_COUNT) return;
+        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_DEBUG);
         shader.bind();
-        setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
-        MeshCollector meshCollector = player.getMeshCollector();
+        shader.setUniform("targetLod", lod);
+        shader.setUniform("startIndex", optimizer.getOccludeeStartIndex());
+        shader.setUniform("padding", 1);
+        setUpVolumeRendering(cameraPosition, projectionViewMatrix, shader);
 
-        for (Chunk chunk : Game.getWorld().getLod(lod)) {
-            if (chunk == null) continue;
-            if ((renderingOptimizer.getVisibilityBits(lod)[chunk.INDEX >> 6] & 1L << chunk.INDEX) == 0) continue;
-            OpaqueModel opaqueModel = meshCollector.getOpaqueModel(chunk.INDEX, lod);
-            if (opaqueModel == null || opaqueModel.isEmpty()) continue;
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, optimizer.getAABBBuffer());
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, optimizer.getAABBIndirectBuffer());
 
-            AABB occludee = meshCollector.getOccludee(chunk.INDEX, chunk.LOD);
-            if (occludee == null) continue;
-            renderVolume(shader, chunk, occludee, lod);
-        }
+        glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
+        glMultiDrawArraysIndirect(GL_TRIANGLES, 0, optimizer.LOD_COUNT, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
     }
 
     @MainThread
@@ -946,17 +988,26 @@ public final class Renderer extends Renderable {
     }
 
     @MainThread
-    private static void renderVolume(Shader shader, Chunk chunk, AABB aabb, int lod) {
-        if (aabb.maxX < aabb.minX || aabb.maxY < aabb.minY || aabb.maxZ < aabb.minZ) return;
+    private static void renderEntityHitboxes(Position cameraPositon, Matrix4f projectionViewMatrix) {
+        Shader shader = AssetManager.get(Shaders.AABB_INDICATOR_SINGLE);
+        shader.bind();
+        setUpVolumeRendering(cameraPositon, projectionViewMatrix, shader);
+        glEnable(GL_CULL_FACE);
+        glDepthMask(true);
+        boolean isFirstPerson = OptionSettings.PERSPECTIVE.value() == Camera.Perspective.FIRST_PERSON;
 
-        long x = chunk.X << CHUNK_SIZE_BITS + lod;
-        long y = chunk.Y << CHUNK_SIZE_BITS + lod;
-        long z = chunk.Z << CHUNK_SIZE_BITS + lod;
+        synchronized (Game.getWorld().entities) {
+            for (Entity entity : Game.getWorld().entities) {
+                if (isFirstPerson && entity instanceof Player) continue;
+                Vector3l maxPosition = entity.getMaxCoordinate();
+                Vector3l minPosition = entity.getMinCoordinate();
 
-        shader.setUniform("minPosition", x + ((long) aabb.minX << lod), y + ((long) aabb.minY << lod), z + ((long) aabb.minZ << lod));
-        shader.setUniform("maxPosition", x + ((long) aabb.maxX << lod), y + ((long) aabb.maxY << lod), z + ((long) aabb.maxZ << lod));
+                shader.setUniform("minPosition", maxPosition);
+                shader.setUniform("maxPosition", minPosition);
 
-        glDrawArrays(GL_TRIANGLES, 0, 36);
+                glDrawArrays(GL_TRIANGLES, 0, RenderingOptimizer.AABB_VERTEX_COUNT);
+            }
+        }
     }
 
     @MainThread
@@ -967,8 +1018,6 @@ public final class Renderer extends Renderable {
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glEnable(GL_BLEND);
         glDepthMask(false);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, AssetManager.get(TextureArrays.MATERIALS).id());
 
         shader.setUniform("iCameraPosition",
                 cameraPositon.longX & ~CHUNK_SIZE_MASK,
@@ -981,6 +1030,7 @@ public final class Renderer extends Renderable {
     @MainThread
     private void createTextures(int width, int height) {
         colorTexture = CoreObjectLoader.createTexture2D(GL_RGBA8, width, height, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+        aoColorTexture = CoreObjectLoader.createTexture2D(GL_RGBA8, width, height, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
         intPosTexture = CoreObjectLoader.createTexture2D(GL_RGBA16I, width, height, GL_RGBA_INTEGER, GL_SHORT, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
@@ -1007,6 +1057,14 @@ public final class Renderer extends Renderable {
         glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1});
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             throw new IllegalStateException("Frame buffer not complete. status " + Integer.toHexString(glCheckFramebufferStatus(GL_FRAMEBUFFER)));
+
+        aoFramebuffer = glCreateFramebuffers();
+        glBindFramebuffer(GL_FRAMEBUFFER, aoFramebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, aoColorTexture, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, depthTexture, 0);
+        glDrawBuffers(new int[]{GL_COLOR_ATTACHMENT0});
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            throw new IllegalStateException("AO Frame buffer not complete. status " + Integer.toHexString(glCheckFramebufferStatus(GL_FRAMEBUFFER)));
 
         transparencyFramebuffer = glCreateFramebuffers();
         glBindFramebuffer(GL_FRAMEBUFFER, transparencyFramebuffer);
@@ -1058,47 +1116,23 @@ public final class Renderer extends Renderable {
 
     @MainThread
     private void deleteTextures() {
-        glDeleteTextures(colorTexture);
-        glDeleteTextures(depthTexture);
-        glDeleteTextures(intPosTexture);
-        glDeleteTextures(shadowTexture);
-        glDeleteTextures(shadowColorTexture);
-        glDeleteTextures(accumulationTexture);
-        glDeleteTextures(revealTexture);
+        glDeleteTextures(new int[]{colorTexture, depthTexture, intPosTexture, shadowTexture, shadowColorTexture, accumulationTexture, revealTexture, aoColorTexture});
     }
 
     @MainThread
     private void deleteFrameBuffers() {
-        glDeleteFramebuffers(framebuffer);
         glDeleteFramebuffers(shadowFramebuffers);
-        glDeleteFramebuffers(transparencyFramebuffer);
+        glDeleteFramebuffers(new int[]{framebuffer, transparencyFramebuffer, aoFramebuffer});
     }
 
     @MainThread
     private void reloadShadowMaps() {
-        glDeleteTextures(shadowTexture);
-        glDeleteTextures(shadowColorTexture);
+        glDeleteTextures(new int[]{shadowTexture, shadowColorTexture});
         glDeleteFramebuffers(shadowFramebuffers);
         createShadowTextures();
         createShadowFrameBuffers();
     }
 
-    @MainThread
-    private void synchronizeHologramModel(Placeable placeable) {
-        int preferredSize = placeable.getPreferredSizePowOf2();
-        int hologramHash = placeable.hashCode();
-        if (!hologramModelsValid || hologramSize != preferredSize || this.hologramHash != hologramHash) {
-            if (opaqueHologram != null) opaqueHologram.delete();
-
-            Structure structure = placeable.getStructure();
-            Mesh mesh = new MeshGenerator().generateMesh(structure);
-            opaqueHologram = ObjectLoader.loadCombinedModel(mesh);
-            hologramSize = preferredSize;
-            this.hologramHash = hologramHash;
-
-            hologramModelsValid = true;
-        }
-    }
 
     @MainThread
     private static int getFlags(Position cameraPosition) {
@@ -1121,28 +1155,33 @@ public final class Renderer extends Renderable {
         );
     }
 
-    private boolean vSync = true;
+    private static int getMaxShadowLod() {
+        if (Game.getWorld().LOD_COUNT <= SHADOW_LOD) return -1;
+        return SHADOW_LOD + IntSettings.SHADOW_CASCADES_COUNT.value();
+    }
+
+    private long currentGameTick;
+    private float gameTickFraction, renderTime;
     private ArrayList<ChatMessage> messages = new ArrayList<>();
-    private RenderingOptimizer renderingOptimizer;
+    private RenderingOptimizer optimizer;
     private final ArrayList<Long> frameTimes = new ArrayList<>();
     private final ArrayList<DebugScreenLine> debugLines;
     private final ArrayList<Renderable> hudElements = new ArrayList<>();
     private final UiElement crosshair;
     private final Player player;
-    private double animationTimer = 0;
 
     private Position lastCameraPosition;
     private Matrix4f lastProjectionViewMatrix;
-    private OpaqueModel opaqueHologram;
-    private boolean hologramModelsValid = false;
-    private int hologramSize, hologramHash;
+    private final StructureModel hologramModel = new StructureModel(StructureModel.BufferFormat.STRUCTURE);
 
+    private int aoFramebuffer, aoColorTexture;
     private int framebuffer, colorTexture, depthTexture, intPosTexture;
     private int shadowTexture, shadowColorTexture, currentShadowIndex = 0;
     private int[] shadowFramebuffers;
     private Matrix4f[] sunMatrices;
     private Position[] shadowSnapshotPositions;
     private int transparencyFramebuffer, accumulationTexture, revealTexture;
+    private long bufferFence = 0;
 
     private static final int HEAD_UNDER_WATER_BIT = 1;
     private static final int DO_SHADOW_MAPPING_BIT = 2;

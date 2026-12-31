@@ -46,7 +46,7 @@ public class Slider<T extends Number> extends UiButton {
     @MainThread
     public void setValue(T value) {
         this.value = value;
-        textElement.setText("%s %s".formatted(settingName.get(), value));
+        textElement.setText(() -> "%s %s".formatted(settingName.get(), value));
         slider.setOffsetToParent(setting.fractionFromValue(value) - slider.getSizeToParent().x * 0.5F, 0.0F);
         if (updateImmediately) setting.setValue(value);
     }

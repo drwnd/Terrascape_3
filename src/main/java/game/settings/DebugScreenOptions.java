@@ -27,6 +27,7 @@ public enum DebugScreenOptions {
     CHUNK_IDENTIFIERS(ColorOption.GREEN),
     TARGET(ColorOption.BLUE),
     RENDERED_MODELS(ColorOption.RED),
+    QUEUED_MODELS(ColorOption.ORANGE),
     VELOCITY(ColorOption.WHITE),
     CHUNK_MEMORY(ColorOption.RED),
     TOTAL_MEMORY(ColorOption.RED),

@@ -5,10 +5,14 @@ import core.rendering_api.CrashAction;
 import core.rendering_api.CrashCallback;
 import core.rendering_api.Debug;
 import core.settings.CoreFloatSettings;
+import core.settings.CoreOptionSettings;
 import core.settings.optionSettings.ColorOption;
+import core.settings.optionSettings.LogMessages;
 import core.sound.Sound;
 import core.utils.Vector3l;
+import core.utils.MainThread;
 
+import game.entities.Entity;
 import game.player.Player;
 import game.player.interaction.Placeable;
 import game.player.rendering.MeshCollector;
@@ -19,11 +23,11 @@ import game.server.saving.ChunkSaver;
 import game.settings.FloatSettings;
 import game.settings.IntSettings;
 import game.settings.ToggleSettings;
-import core.utils.MainThread;
 import game.utils.Position;
 import game.utils.ServerThread;
 import game.utils.Utils;
 
+import java.awt.*;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -43,6 +47,7 @@ public final class Server implements CrashCallback {
         this.messages = messages;
     }
 
+    @SuppressWarnings("CopyConstructorMissesField") // executor is shutdown and cannot be used, and generatorRestartScheduled is true by default
     @MainThread
     public Server(Server oldServer) {
         oldServer.cleanUp();
@@ -55,6 +60,7 @@ public final class Server implements CrashCallback {
     @Override
     @MainThread
     public CrashAction notify(Exception exception) {
+        Debug.err(exception);
         Game.cleanUp();
         return CrashAction.PRINT_AND_CLOSE;
     }
@@ -82,7 +88,7 @@ public final class Server implements CrashCallback {
 
                 if (Utils.outsideChunkKeepDistance(lodPlayerX, lodPlayerY, lodPlayerZ, chunk.X, chunk.Y, chunk.Z, chunk.LOD)) {
                     Game.getWorld().setNull(chunk.INDEX, chunk.LOD);
-                    if (chunk.isModified()) saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID, chunk.LOD));
+                    if (chunk.isModified()) saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID));
                 }
             }
         }
@@ -96,7 +102,7 @@ public final class Server implements CrashCallback {
             for (Chunk chunk : Game.getWorld().getLod(lod)) {
                 if (chunk == null) continue;
                 Game.getWorld().setNull(chunk.INDEX, chunk.LOD);
-                if (chunk.isModified()) saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID, chunk.LOD));
+                if (chunk.isModified()) saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID));
             }
     }
 
@@ -116,6 +122,18 @@ public final class Server implements CrashCallback {
 
     public void setDayTime(float dayTime) {
         this.dayTime = dayTime;
+    }
+
+    public void spawnEntity(Entity entity) {
+        synchronized (toSpawnEntities) {
+            toSpawnEntities.add(entity);
+        }
+    }
+
+    public void killEntity(Entity entity) {
+        synchronized (toKillEntities) {
+            toKillEntities.add(entity);
+        }
     }
 
     @ServerThread
@@ -218,32 +236,48 @@ public final class Server implements CrashCallback {
     @ServerThread
     private void executeGameTickCatchException() {
         try {
-            gameTickStartTime = System.nanoTime();
+            synchronized (this) {
+                gameTickStartTime = System.nanoTime();
+                currentGameTick++;
+                incrementTime();
+            }
             executeGameTick();
-            currentGameTick++;
-            incrementTime();
         } catch (Exception exception) {
             Debug.err(exception);
+            if (CoreOptionSettings.LOG_MESSAGES.value() != LogMessages.NONE) sendServerMessage(exception.toString(), ColorOption.RED);
         }
     }
 
     @ServerThread
     private void executeGameTick() {
         Position oldPlayerPosition = Game.getPlayer().getPosition();
-        Game.getPlayer().updateGameTick();
+        synchronized (Game.getWorld().entities) {
+            synchronized (toSpawnEntities) {
+                Game.getWorld().entities.addAll(toSpawnEntities);
+                toSpawnEntities.clear();
+            }
+            synchronized (toKillEntities) {
+                for (Entity entity : toKillEntities) entity.kill();
+                Game.getWorld().entities.removeAll(toKillEntities);
+                toKillEntities.clear();
+            }
+            for (Entity entity : Game.getWorld().entities) entity.updateGameTick();
+        }
+        Position newPlayerPosition = Game.getPlayer().getPosition();
+
         synchronized (functions) {
             for (Iterator<Function> iterator = functions.values().iterator(); iterator.hasNext(); ) {
                 boolean shouldRemove = !iterator.next().run();
                 if (shouldRemove) iterator.remove();
             }
         }
-        Position newPlayerPosition = Game.getPlayer().getPosition();
+
         synchronized (generator) {
-            if ((!oldPlayerPosition.sharesChunkWith(newPlayerPosition) || generatorRestartScheduled) && ToggleSettings.CULLING_COMPUTATION.value()) {
-                generator.restart();
-                generatorRestartScheduled = false;
-            }
+            boolean restart = (!oldPlayerPosition.sharesChunkWith(newPlayerPosition) || generatorRestartScheduled) && ToggleSettings.CULLING_COMPUTATION.value();
+            generator.updateGameTick(restart);
+            generatorRestartScheduled = false;
         }
+
         removeOldChatMessages(IntSettings.MAX_CHAT_MESSAGE_COUNT.value());
     }
 
@@ -259,6 +293,7 @@ public final class Server implements CrashCallback {
     private final ArrayList<ChatMessage> messages;
     private final ChunkGenerator generator = new ChunkGenerator();
     private final HashMap<Object, Function> functions = new HashMap<>();
+    private final ArrayList<Entity> toSpawnEntities = new ArrayList<>(), toKillEntities = new ArrayList<>();
 
     private long gameTickStartTime;
     private boolean generatorRestartScheduled = true;

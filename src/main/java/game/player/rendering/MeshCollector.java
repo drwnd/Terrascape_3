@@ -1,11 +1,13 @@
 package game.player.rendering;
 
+import core.language.Translatable;
+import core.settings.optionSettings.Option;
+import core.utils.ArrayQueue;
 import core.utils.Vector3l;
+import core.utils.MainThread;
 
 import game.server.Game;
-import game.settings.IntSettings;
-import core.utils.MainThread;
-import game.utils.Position;
+import game.settings.OptionSettings;
 import game.utils.ServerThread;
 import game.utils.Utils;
 
@@ -13,94 +15,37 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicLongArray;
 
-import static game.utils.Constants.*;
 import static org.lwjgl.opengl.GL46.*;
 
 public final class MeshCollector {
 
     @MainThread
     public MeshCollector() {
-        allocator = new MemoryAllocator(1 << 29);
+        BufferCapacity capacity = (BufferCapacity) OptionSettings.INITIAL_BUFFER_CAPACITY.value();
+        allocator = new MemoryAllocator(capacity.capacity);
     }
 
     @MainThread
-    public MeshCollector(MeshCollector oldMeshCollector, int oldRenderDistance) {
-        oldMeshCollector.deleteOldMeshes();
-        allocator = oldMeshCollector.allocator;
+    public MeshCollector(MemoryAllocator allocator) {
+        this.allocator = allocator;
+        allocator.clear();
+    }
 
-        Position playerPosition = Game.getPlayer().getPosition();
-        int renderDistance = Math.min(oldRenderDistance, IntSettings.RENDER_DISTANCE.value());
-
-        for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
-            long cameraX = playerPosition.longX >>> CHUNK_SIZE_BITS + lod;
-            long cameraY = playerPosition.longY >>> CHUNK_SIZE_BITS + lod;
-            long cameraZ = playerPosition.longZ >>> CHUNK_SIZE_BITS + lod;
-
-            for (OpaqueModel model : oldMeshCollector.opaqueModels[lod]) {
-                if (model == null) continue;
-                if (Utils.outsideChunkKeepDistance(cameraX, cameraY, cameraZ, model.chunkX(), model.chunkY(), model.chunkZ(), lod)) {
-                    synchronized (toDeleteOpaqueModels) {
-                        toDeleteOpaqueModels.add(model);
-                    }
-                    continue;
-                }
-                int index = Utils.getChunkIndex(model.chunkX(), model.chunkY(), model.chunkZ(), lod);
-                opaqueModels[lod][index] = model;
-            }
-            for (TransparentModel model : oldMeshCollector.transparentModels[lod]) {
-                if (model == null) continue;
-                if (Utils.outsideChunkKeepDistance(cameraX, cameraY, cameraZ, model.chunkX(), model.chunkY(), model.chunkZ(), lod)) {
-                    synchronized (toDeleteTransparentModels) {
-                        toDeleteTransparentModels.add(model);
-                    }
-                    continue;
-                }
-                int index = Utils.getChunkIndex(model.chunkX(), model.chunkY(), model.chunkZ(), lod);
-                transparentModels[lod][index] = model;
-            }
-
-            for (long chunkX = cameraX - renderDistance - 1; chunkX != cameraX + renderDistance + 2; chunkX++)
-                for (long chunkY = cameraY - renderDistance - 1; chunkY != cameraY + renderDistance + 2; chunkY++)
-                    for (long chunkZ = cameraZ - renderDistance - 1; chunkZ != cameraZ + renderDistance + 2; chunkZ++) {
-
-                        int oldIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod, oldRenderDistance);
-                        int currentIndex = Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod);
-
-                        if (oldMeshCollector.isMeshed(oldIndex, lod)) setMeshed(true, currentIndex, lod);
-
-                        AABB occluder = oldMeshCollector.getOccluder(oldIndex, lod);
-                        AABB occludee = oldMeshCollector.getOccludee(oldIndex, lod);
-
-                        if (occluder != null) occluders[lod][currentIndex] = occluder;
-                        if (occludee != null) occludees[lod][currentIndex] = occludee;
-                    }
+    @MainThread
+    public void updateFrame() {
+        synchronized (this) {
+            deleteOldMeshes();
+            uploadMeshes(1000);
         }
     }
 
     @MainThread
-    public MeshCollector(MeshCollector oldMeshCollector) {
-        oldMeshCollector.deleteOldMeshes();
-        oldMeshCollector.uploadAllMeshes();
-        allocator = oldMeshCollector.allocator;
-        int lodCount = Math.min(oldMeshCollector.isMeshed.length, isMeshed.length);
-
-        System.arraycopy(oldMeshCollector.isMeshed, 0, isMeshed, 0, lodCount);
-        System.arraycopy(oldMeshCollector.opaqueModels, 0, opaqueModels, 0, lodCount);
-        System.arraycopy(oldMeshCollector.transparentModels, 0, transparentModels, 0, lodCount);
-        System.arraycopy(oldMeshCollector.occluders, 0, occluders, 0, lodCount);
-        System.arraycopy(oldMeshCollector.occludees, 0, occludees, 0, lodCount);
-
-        for (int lod = lodCount; lod < oldMeshCollector.opaqueModels.length; lod++) {
-            for (OpaqueModel model : oldMeshCollector.opaqueModels[lod]) if (model != null) allocator.memFree(model.bufferOrStart());
-            for (TransparentModel model : oldMeshCollector.transparentModels[lod]) if (model != null) allocator.memFree(model.bufferOrStart());
-        }
-    }
-
-    @MainThread
-    public void uploadAllMeshes() {
+    public void uploadMeshes(int maxAmount) {
         Vector3l playerChunkCoordinate = Game.getPlayer().getPosition().getChunkCoordinate();
-        synchronized (meshQueue) {
-            for (Mesh mesh : meshQueue) {
+        int count = 0;
+        synchronized (this) {
+            while (!meshQueue.isEmpty()) {
+                Mesh mesh = meshQueue.dequeue();
                 long playerChunkX = playerChunkCoordinate.x >> mesh.lod();
                 long playerChunkY = playerChunkCoordinate.y >> mesh.lod();
                 long playerChunkZ = playerChunkCoordinate.z >> mesh.lod();
@@ -108,26 +53,15 @@ public final class MeshCollector {
                     continue;
 
                 upload(mesh);
+                if (++count > maxAmount) break;
             }
-            meshQueue.clear();
         }
     }
 
-    @MainThread
-    public void deleteOldMeshes() {
-        synchronized (toDeleteOpaqueModels) {
-            for (OpaqueModel model : toDeleteOpaqueModels) allocator.memFree(model.bufferOrStart());
-            toDeleteOpaqueModels.clear();
-        }
-        synchronized (toDeleteTransparentModels) {
-            for (TransparentModel model : toDeleteTransparentModels) allocator.memFree(model.bufferOrStart());
-            toDeleteTransparentModels.clear();
-        }
-    }
-
+    @ServerThread
     public void queueMesh(Mesh mesh) {
-        synchronized (meshQueue) {
-            meshQueue.add(mesh);
+        synchronized (this) {
+            meshQueue.enqueue(mesh);
         }
     }
 
@@ -135,54 +69,39 @@ public final class MeshCollector {
         return (isMeshed[lod].get(chunkIndex >> 6) & 1L << chunkIndex) != 0;
     }
 
-    public boolean setMeshed(boolean meshed, int chunkIndex, int lod) {
-        long previous;
-        if (meshed) previous = isMeshed[lod].getAndAccumulate(chunkIndex >> 6, 1L << chunkIndex, (left, right) -> left | right);
-        else previous = isMeshed[lod].getAndAccumulate(chunkIndex >> 6, ~(1L << chunkIndex), (left, right) -> left & right);
-        return (previous & 1L << chunkIndex) != 0;
+    public void setMeshed(boolean meshed, int chunkIndex, int lod) {
+        if (meshed) isMeshed[lod].getAndAccumulate(chunkIndex >> 6, 1L << chunkIndex, (left, right) -> left | right);
+        else isMeshed[lod].getAndAccumulate(chunkIndex >> 6, ~(1L << chunkIndex), (left, right) -> left & right);
     }
 
     @ServerThread
     public void removeMesh(int chunkIndex, int lod) {
-        OpaqueModel opaqueModel = getOpaqueModel(chunkIndex, lod);
-        if (opaqueModel != null) {
-            synchronized (toDeleteOpaqueModels) {
-                toDeleteOpaqueModels.add(opaqueModel);
-            }
-            setOpaqueModel(null, chunkIndex, lod);
-        }
+        Model model = getModel(chunkIndex, lod);
 
-        TransparentModel transparentModel = getTransparentModel(chunkIndex, lod);
-        if (transparentModel != null) {
-            synchronized (toDeleteTransparentModels) {
-                toDeleteTransparentModels.add(transparentModel);
-            }
-            setTransparentModel(null, chunkIndex, lod);
+        synchronized (this) {
+            if (model != null) toDeleteModels.add(model);
         }
         setMeshed(false, chunkIndex, lod);
     }
 
-    public OpaqueModel getOpaqueModel(int chunkIndex, int lod) {
-        return opaqueModels[lod][chunkIndex];
-    }
-
-    public TransparentModel getTransparentModel(int chunkIndex, int lod) {
-        return transparentModels[lod][chunkIndex];
+    public Model getModel(int chunkIndex, int lod) {
+        return models[lod][chunkIndex];
     }
 
     @MainThread
-    public AABB getOccluder(int chunkIndex, int lod) {
-        return occluders[lod][chunkIndex];
+    public boolean isPresent(long lodModelX, long lodModelY, long lodModelZ, int lod) {
+        int chunkIndex = Utils.getChunkIndex(lodModelX, lodModelY, lodModelZ);
+        return (isPresent[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
     }
 
     @MainThread
-    public AABB getOccludee(int chunkIndex, int lod) {
-        return occludees[lod][chunkIndex];
+    public boolean isPresent(int chunkIndex, int lod) {
+        return (isPresent[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
     }
 
     @MainThread
-    public boolean isModelPresent(long lodModelX, long lodModelY, long lodModelZ, int lod) {
-        return getOpaqueModel(Utils.getChunkIndex(lodModelX, lodModelY, lodModelZ, lod), lod) != null;
+    public boolean isVisible(int chunkIndex, int lod) {
+        return (isVisible[lod][chunkIndex >> 6] & 1L << chunkIndex) != 0;
     }
 
     @MainThread
@@ -201,82 +120,104 @@ public final class MeshCollector {
 
     @MainThread
     public void removeAll() {
+        Game.getPlayer().getRenderer().getRenderingOptimizer().resetModelData();
         for (int lod = 0, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) {
-            for (OpaqueModel model : opaqueModels[lod]) if (model != null) allocator.memFree(model.bufferOrStart());
-            for (TransparentModel model : transparentModels[lod]) if (model != null) allocator.memFree(model.bufferOrStart());
+            for (Model model : models[lod]) if (model != null) allocator.memFree(model.bufferOrStart());
 
-            Arrays.fill(opaqueModels[lod], null);
-            Arrays.fill(transparentModels[lod], null);
+            Arrays.fill(models[lod], null);
 
             for (int index = 0; index < isMeshed[lod].length(); index++) isMeshed[lod].setPlain(index, 0L);
+            Arrays.fill(isPresent[lod], 0L);
+            Arrays.fill(isVisible[lod], 0L);
         }
     }
 
     @MainThread
-    public boolean isIsolated(long chunkX, long chunkY, long chunkZ, int lod) {
-        OpaqueModel model;
-        return ((model = getOpaqueModel(Utils.getChunkIndex(chunkX - 1, chunkY, chunkZ, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX + 1, chunkY, chunkZ, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY - 1, chunkZ, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY + 1, chunkZ, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY, chunkZ - 1, lod), lod)) == null || model.isEmpty())
-                && ((model = getOpaqueModel(Utils.getChunkIndex(chunkX, chunkY, chunkZ + 1, lod), lod)) == null || model.isEmpty());
+    public void copyVisibilityBits(long[] destination, int lod) {
+        System.arraycopy(isVisible[lod], 0, destination, 0, isVisible[lod].length);
+    }
+
+    @MainThread
+    public int getToUploadModelCount() {
+        synchronized (this) {
+            return meshQueue.size();
+        }
+    }
+
+    @MainThread
+    public int getToDeleteModelCount() {
+        synchronized (this) {
+            return toDeleteModels.size();
+        }
     }
 
 
     @MainThread
-    private void deleteMesh(int chunkIndex, int lod) {
-        OpaqueModel opaqueModel = getOpaqueModel(chunkIndex, lod);
-        TransparentModel transparentModel = getTransparentModel(chunkIndex, lod);
+    private void deleteOldMeshes() {
+        RenderingOptimizer optimizer = Game.getPlayer().getRenderer().getRenderingOptimizer();
+        for (Model model : toDeleteModels) {
+            int chunkIndex = model.chunkIndex();
+            if (getModel(chunkIndex, model.lod()) != model) continue;
+            allocator.memFree(model.bufferOrStart());
+            optimizer.resetModelData(model);
+            setModel(null, chunkIndex, model.lod());
+            setPresent(false, chunkIndex, model.lod());
+            setVisible(false, chunkIndex, model.lod());
+        }
+        toDeleteModels.clear();
+    }
 
-        setOpaqueModel(null, chunkIndex, lod);
-        setTransparentModel(null, chunkIndex, lod);
+    @MainThread
+    private Model deleteModel(int chunkIndex, int lod) {
+        Model model = getModel(chunkIndex, lod);
+
+        setModel(null, chunkIndex, lod);
         setMeshed(false, chunkIndex, lod);
+        setPresent(false, chunkIndex, lod);
+        setVisible(false, chunkIndex, lod);
 
-        if (opaqueModel != null) allocator.memFree(opaqueModel.bufferOrStart());
-        if (transparentModel != null) allocator.memFree(transparentModel.bufferOrStart());
+        if (model != null) allocator.memFree(model.bufferOrStart());
+        return model;
     }
 
-    private void setOpaqueModel(OpaqueModel model, int index, int lod) {
-        opaqueModels[lod][index] = model;
+    @MainThread
+    private void setModel(Model model, int index, int lod) {
+        models[lod][index] = model;
     }
 
-    private void setTransparentModel(TransparentModel model, int index, int lod) {
-        transparentModels[lod][index] = model;
+    @MainThread
+    private void setPresent(boolean present, int chunkIndex, int lod) {
+        if (present) isPresent[lod][chunkIndex >> 6] |= 1L << chunkIndex;
+        else isPresent[lod][chunkIndex >> 6] &= ~(1L << chunkIndex);
+    }
+
+    @MainThread
+    private void setVisible(boolean visible, int chunkIndex, int lod) {
+        if (visible) isVisible[lod][chunkIndex >> 6] |= 1L << chunkIndex;
+        else isVisible[lod][chunkIndex >> 6] &= ~(1L << chunkIndex);
     }
 
     @MainThread
     private void upload(Mesh mesh) {
-        int chunkIndex = Utils.getChunkIndex(mesh.chunkX(), mesh.chunkY(), mesh.chunkZ(), mesh.lod());
-        deleteMesh(chunkIndex, mesh.lod());
+        int chunkIndex = Utils.getChunkIndex(mesh.chunkX(), mesh.chunkY(), mesh.chunkZ());
+        Model oldModel = deleteModel(chunkIndex, mesh.lod());
 
-        OpaqueModel opaqueModel = loadOpaqueModel(mesh);
-        setOpaqueModel(opaqueModel, chunkIndex, mesh.lod());
+        Model model = loadModel(mesh);
+        setModel(model, chunkIndex, mesh.lod());
 
-        TransparentModel transparentModel = loadTransparentModel(mesh);
-        setTransparentModel(transparentModel, chunkIndex, mesh.lod());
         setMeshed(true, chunkIndex, mesh.lod());
-
-        occluders[mesh.lod()][chunkIndex] = mesh.occluder();
-        occludees[mesh.lod()][chunkIndex] = mesh.occludee();
+        setPresent(true, chunkIndex, mesh.lod());
+        if (!model.isEmpty()) setVisible(true, chunkIndex, mesh.lod());
+        Game.getPlayer().getRenderer().getRenderingOptimizer().setModelData(model, oldModel);
     }
 
     @MainThread
-    private OpaqueModel loadOpaqueModel(Mesh mesh) {
-        int start = allocator.memAlloc(mesh.getOpaqueByteSize());
-        if (start == -1) return new OpaqueModel(mesh.getWorldCoordinate(), null, -1, mesh.lod(), false);
+    private Model loadModel(Mesh mesh) {
+        int start = allocator.memAlloc(mesh.getByteSize());
+        if (start == -1) return new Model(mesh.getWorldCoordinate(), null, -1, mesh.lod(), false, mesh.occluder(), mesh.occludee());
 
-        glNamedBufferSubData(allocator.getBuffer(), start, mesh.opaqueVertices());
-        return new OpaqueModel(mesh.getWorldCoordinate(), mesh.vertexCounts(), start, mesh.lod(), false);
-    }
-
-    @MainThread
-    private TransparentModel loadTransparentModel(Mesh mesh) {
-        int start = allocator.memAlloc(mesh.getTransparentByteSize());
-        if (start == -1) return new TransparentModel(mesh.getWorldCoordinate(), 0, 0, -1, mesh.lod(), false);
-
-        glNamedBufferSubData(allocator.getBuffer(), start, mesh.transparentVertices());
-        return new TransparentModel(mesh.getWorldCoordinate(), mesh.transparentVertexCount(), mesh.glassVertexCount(), start, mesh.lod(), false);
+        glNamedBufferSubData(allocator.getBuffer(), start, mesh.vertices());
+        return new Model(mesh.getWorldCoordinate(), mesh.vertexCounts(), start, mesh.lod(), false, mesh.occluder(), mesh.occludee());
     }
 
 
@@ -288,13 +229,30 @@ public final class MeshCollector {
 
 
     private final MemoryAllocator allocator;
-    private final ArrayList<Mesh> meshQueue = new ArrayList<>();
-    private final ArrayList<OpaqueModel> toDeleteOpaqueModels = new ArrayList<>();
-    private final ArrayList<TransparentModel> toDeleteTransparentModels = new ArrayList<>();
+    private final ArrayQueue<Mesh> meshQueue = new ArrayQueue<>(10);
+    private final ArrayList<Model> toDeleteModels = new ArrayList<>();
 
-    private final OpaqueModel[][] opaqueModels = new OpaqueModel[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
-    private final TransparentModel[][] transparentModels = new TransparentModel[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
-    private final AABB[][] occluders = new AABB[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
-    private final AABB[][] occludees = new AABB[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
+    private final Model[][] models = new Model[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD];
+
+    private final long[][] isPresent = new long[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD / Long.SIZE];
+    private final long[][] isVisible = new long[Game.getWorld().LOD_COUNT][Game.getWorld().CHUNKS_PER_LOD / Long.SIZE];
     private final AtomicLongArray[] isMeshed = getMeshedArray();
+
+    public enum BufferCapacity implements Option, Translatable {
+        MIB_256(1 << 28),
+        MIB_512(1 << 29),
+        GIB_1(1 << 30),
+        GIB_2((1 << 31) - 1);
+
+        BufferCapacity(int capacity) {
+            this.capacity = capacity;
+        }
+
+        @Override
+        public String translationFileName() {
+            return "Capacities";
+        }
+
+        private final int capacity;
+    }
 }

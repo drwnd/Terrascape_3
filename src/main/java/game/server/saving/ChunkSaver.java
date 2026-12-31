@@ -3,6 +3,8 @@ package game.server.saving;
 import core.rendering_api.Debug;
 import core.utils.FileManager;
 import core.utils.Saver;
+import core.utils.WorkerThread;
+
 import game.server.Chunk;
 import game.server.ChunkID;
 import game.server.Game;
@@ -12,13 +14,18 @@ import game.utils.Status;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import static game.utils.Constants.*;
 
 public final class ChunkSaver extends Saver<Chunk> {
 
-    public static Path getSaveFileLocation(ChunkID id, int lod) {
-        return Path.of("saves", Game.getWorld().fileName, "chunks", String.valueOf(lod), String.valueOf(id));
+    public static Path getSaveFileLocation(ChunkID id) {
+        return Path.of("saves", Game.getWorld().fileName, "chunks", String.valueOf(id.lod()), id.toString());
     }
 
     public static Path getSaveFileLocation(int lod) {
@@ -29,13 +36,21 @@ public final class ChunkSaver extends Saver<Chunk> {
         return Path.of("saves", Game.getWorld().fileName, "chunks");
     }
 
-    public static void generateHigherLODs() {
+    public static void generateHigherLODs(int startLod, int endLod, boolean storeChunksInWorld) {
         long start = System.nanoTime();
-        for (int lod = 1, lodCount = Game.getWorld().LOD_COUNT; lod < lodCount; lod++) generateLod(lod);
+        try (ExecutorService executor = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())) {
+            HashSet<ChunkID> toGenerateChunks = new HashSet<>();
+            ArrayList<ChunkGenerator> tasks = new ArrayList<>();
+            for (int lod = startLod; lod < endLod; lod++) generateLod(executor, toGenerateChunks, tasks, lod, storeChunksInWorld);
+        } catch (Exception exception) {
+            Debug.err(exception);
+        }
+
         Debug.log("Finished generating all LODs. Took %sms%n", (System.nanoTime() - start) / 1_000_000);
     }
 
-    private static void generateLod(int lod) {
+    private static void generateLod(ExecutorService executor, HashSet<ChunkID> toGenerateChunks, ArrayList<ChunkGenerator> tasks,
+                                    int lod, boolean storeChunksInWorld) throws InterruptedException {
         long start = System.nanoTime();
         ChunkSaver saver = new ChunkSaver();
         int lowerLOD = lod - 1;
@@ -58,33 +73,14 @@ public final class ChunkSaver extends Saver<Chunk> {
             ChunkID thisLodChunkId = new ChunkID(thisLodChunkX, thisLodChunkY, thisLodChunkZ, lod);
             File thisLodChunkFile = thisLodFile.toPath().resolve(String.valueOf(thisLodChunkId)).toFile();
             if (thisLodChunkFile.exists()) continue;
-
-            Chunk thisLodChunk = new Chunk(thisLodChunkX, thisLodChunkY, thisLodChunkZ, lod);
-            generateChunk(thisLodChunk, saver);
-            saver.save(thisLodChunk, getSaveFileLocation(thisLodChunkId, lod));
+            toGenerateChunks.add(new ChunkID(thisLodChunkX, thisLodChunkY, thisLodChunkZ, lod));
         }
-       Debug.log("Finished generating lod %s, generated from %s lowerLod chunks. Took %sms%n", lod, lowerLodChunkFiles.length, (System.nanoTime() - start) / 1_000_000);
-    }
+        for (ChunkID id : toGenerateChunks) tasks.add(new ChunkGenerator(id, storeChunksInWorld));
+        executor.invokeAll(tasks);
 
-    private static void generateChunk(Chunk chunk, ChunkSaver saver) {
-        WorldGeneration.generate(chunk);
-        Game.getWorld().storeChunk(chunk);
-
-        long lowLODStartX = chunk.X << 1;
-        long lowLODStartY = chunk.Y << 1;
-        long lowLODStartZ = chunk.Z << 1;
-        int lowLOD = chunk.LOD - 1;
-
-        Chunk chunk0 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX, lowLODStartY, lowLODStartZ, lowLOD), lowLOD));
-        Chunk chunk1 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX, lowLODStartY, lowLODStartZ + 1, lowLOD), lowLOD));
-        Chunk chunk2 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX, lowLODStartY + 1, lowLODStartZ, lowLOD), lowLOD));
-        Chunk chunk3 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX, lowLODStartY + 1, lowLODStartZ + 1, lowLOD), lowLOD));
-        Chunk chunk4 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 1, lowLODStartY, lowLODStartZ, lowLOD), lowLOD));
-        Chunk chunk5 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 1, lowLODStartY, lowLODStartZ + 1, lowLOD), lowLOD));
-        Chunk chunk6 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 1, lowLODStartY + 1, lowLODStartZ, lowLOD), lowLOD));
-        Chunk chunk7 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 1, lowLODStartY + 1, lowLODStartZ + 1, lowLOD), lowLOD));
-
-        chunk.getMaterials().storeLowerLODChunks(chunk0, chunk1, chunk2, chunk3, chunk4, chunk5, chunk6, chunk7);
+        toGenerateChunks.clear();
+        tasks.clear();
+        Debug.log("Finished generating lod %s, generated from %s lowerLod chunks. Took %sms%n", lod, lowerLodChunkFiles.length, (System.nanoTime() - start) / 1_000_000);
     }
 
 
@@ -100,14 +96,14 @@ public final class ChunkSaver extends Saver<Chunk> {
 
         if (chunk == null) return load(chunkX, chunkY, chunkZ, lod, expectedID);
         if (!chunk.ID.equals(expectedID)) {
-            if (chunk.isModified()) save(chunk, getSaveFileLocation(chunk.ID, chunk.LOD));
+            if (chunk.isModified()) save(chunk, getSaveFileLocation(chunk.ID));
             return load(chunkX, chunkY, chunkZ, lod, expectedID);
         }
         return chunk;
     }
 
     private Chunk load(long chunkX, long chunkY, long chunkZ, int lod, ChunkID id) {
-        Chunk chunk = load(getSaveFileLocation(id, lod));
+        Chunk chunk = load(getSaveFileLocation(id));
         if (chunk == null) chunk = new Chunk(chunkX, chunkY, chunkZ, lod);
         else chunk.setGenerationStatus(Status.DONE);
 
@@ -163,5 +159,35 @@ public final class ChunkSaver extends Saver<Chunk> {
             return chunk;
         }
         return getDefault();
+    }
+
+    private record ChunkGenerator(ChunkID id, boolean saveChunkInWorld) implements Callable<Chunk> {
+
+        @Override
+        @WorkerThread
+        public Chunk call() {
+            Chunk chunk = new Chunk(id.chunkX(), id.chunkY(), id.chunkZ(), id.lod());
+            WorldGeneration.generate(chunk);
+            if (saveChunkInWorld) Game.getWorld().storeChunk(chunk);
+
+            long lowLODStartX = chunk.X << 1;
+            long lowLODStartY = chunk.Y << 1;
+            long lowLODStartZ = chunk.Z << 1;
+            int lowLOD = chunk.LOD - 1;
+
+            ChunkSaver saver = new ChunkSaver();
+            Chunk chunk0 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 0, lowLODStartY + 0, lowLODStartZ + 0, lowLOD)));
+            Chunk chunk1 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 0, lowLODStartY + 0, lowLODStartZ + 1, lowLOD)));
+            Chunk chunk2 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 0, lowLODStartY + 1, lowLODStartZ + 0, lowLOD)));
+            Chunk chunk3 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 0, lowLODStartY + 1, lowLODStartZ + 1, lowLOD)));
+            Chunk chunk4 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 1, lowLODStartY + 0, lowLODStartZ + 0, lowLOD)));
+            Chunk chunk5 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 1, lowLODStartY + 0, lowLODStartZ + 1, lowLOD)));
+            Chunk chunk6 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 1, lowLODStartY + 1, lowLODStartZ + 0, lowLOD)));
+            Chunk chunk7 = saver.load(getSaveFileLocation(new ChunkID(lowLODStartX + 1, lowLODStartY + 1, lowLODStartZ + 1, lowLOD)));
+
+            chunk.getMaterials().storeLowerLODChunks(chunk0, chunk1, chunk2, chunk3, chunk4, chunk5, chunk6, chunk7);
+            saver.save(chunk, getSaveFileLocation(id));
+            return chunk;
+        }
     }
 }

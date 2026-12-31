@@ -5,19 +5,21 @@ import core.utils.Vector3l;
 
 import game.server.Game;
 import game.settings.IntSettings;
+
 import org.joml.Vector3i;
 
 import static game.utils.Constants.*;
 
 public final class Utils {
 
-    public static int getChunkIndex(long chunkX, long chunkY, long chunkZ, int lod) {
+    @SuppressWarnings("SuspiciousNameCombination")
+    public static int getChunkIndex(long chunkX, long chunkY, long chunkZ) {
         int widthMask = Game.getWorld().RENDERED_WORLD_WIDTH_MASK;
         int widthBits = Game.getWorld().RENDERED_WORLD_WIDTH_BITS;
 
-        chunkX &= widthMask & MAX_CHUNKS_MASK >> lod;
-        chunkY &= widthMask & MAX_CHUNKS_MASK >> lod;
-        chunkZ &= widthMask & MAX_CHUNKS_MASK >> lod;
+        chunkX &= widthMask;
+        chunkY &= widthMask;
+        chunkZ &= widthMask;
 
         return (int) (((chunkX << widthBits) + chunkZ << widthBits) + chunkY);
     }

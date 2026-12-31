@@ -1,7 +1,5 @@
 package game.player.rendering;
 
-import core.utils.IntArrayList;
-
 import static game.utils.Constants.*;
 
 public final class AABB {
@@ -27,24 +25,19 @@ public final class AABB {
     }
 
 
-    public void addData(IntArrayList aabbs, int totalX, int totalY, int totalZ, int lod) {
-        aabbs.add(totalX + (minX << lod));
-        aabbs.add(totalY + (minY << lod));
-        aabbs.add(totalZ + (minZ << lod));
-
-        aabbs.add(lod << 21 | Math.max(0, maxX - minX) << 14 | Math.max(0, maxY - minY) << 7 | Math.max(0, maxZ - minZ));
+    public int[] getData(long totalX, long totalY, long totalZ, int lod) {
+        int[] data = new int[RenderingOptimizer.AABB_INT_SIZE];
+        data[0] = (int) totalX + (minX << lod);
+        data[1] = (int) totalY + (minY << lod);
+        data[2] = (int) totalZ + (minZ << lod);
+        data[3] = lod << 21 | Math.max(0, maxX + 1 - minX) << 14 | Math.max(0, maxY + 1 - minY) << 7 | Math.max(0, maxZ + 1 - minZ);
+        return data;
     }
 
     public boolean intersects(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         return this.minX < maxX && minX < this.maxX
                 && this.minY < maxY && minY < this.maxY
                 && this.minZ < maxZ && minZ < this.maxZ;
-    }
-
-    public boolean includes(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        return this.minX <= minX && maxX <= this.maxX
-                && this.minY <= minY && maxY <= this.maxY
-                && this.minZ <= minZ && maxZ <= this.maxZ;
     }
 
     public boolean isEmpty() {

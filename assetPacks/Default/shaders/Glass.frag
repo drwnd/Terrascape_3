@@ -3,7 +3,6 @@
 
 flat in int textureData;
 in vec3 texturePosition;
-in vec3 voxelPosition;
 in vec2 trianglePos;
 layout(early_fragment_tests) in;
 

@@ -18,27 +18,29 @@ public final class TextShader extends RenderShader {
     public static final int MAX_TEXT_LENGTH = 128;
 
     @MainThread
-    public TextShader(String vertexShaderFilePath, String fragmentShaderFilePath, ShaderIdentifier identifier) {
-        super(vertexShaderFilePath, fragmentShaderFilePath, identifier);
+    public TextShader(String vertexShaderFilePath, String fragmentShaderFilePath, String shaderName) {
+        super(vertexShaderFilePath, fragmentShaderFilePath, shaderName);
     }
 
     @Override
     @MainThread
     public void bind() {
-        glUseProgram(programID);
+        super.bind();
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        setTextureUniform("textAtlas", AssetManager.get((FontOption) CoreOptionSettings.FONT.value()));
     }
 
     @MainThread
-    public void drawText(Vector2f position, String text, Color color, boolean addTransparentBackground, boolean scalesWithGuiSize) {
-        drawText(position, text, 1, 1 - position.x, color, addTransparentBackground, scalesWithGuiSize);
+    public void drawText(Vector2f position, String text, Color color, boolean scalesWithGuiSize) {
+        drawText(position, text, 1, 1 - position.x, color,
+                CoreFloatSettings.TEXT_BACKGROUND_OPACITY.value(), CoreFloatSettings.TEXT_BACKGROUND_BRIGHTNESS.value(), scalesWithGuiSize);
     }
 
     @MainThread
-    public void drawText(Vector2f position, String text, float textSize, float maxAllowedLength, Color color, boolean addTransparentBackground, boolean scalesWithGuiSize) {
+    public void drawText(Vector2f position, String text, float textSize, float maxAllowedLength, Color color, float backGroundOpacity, float backgroundBrightness, boolean scalesWithGuiSize) {
         float guiSize = scalesWithGuiSize ? CoreFloatSettings.GUI_SIZE.value() : 1.0F;
         FontOption font = (FontOption) CoreOptionSettings.FONT.value();
         int textLength = intoArrays(text, font, maxAllowedLength / textSize, guiSize);
@@ -48,11 +50,9 @@ public final class TextShader extends RenderShader {
         setUniform("offsets", offsets);
         setUniform("position", (position.x - 0.5F) * guiSize, (position.y - 0.5F) * guiSize);
         setUniform("color", color);
-        setUniform("textAtlas", 0);
-        setUniform("addTransparentBackground", addTransparentBackground);
+        setUniform("backgroundOpacity", backGroundOpacity);
+        setUniform("backgroundBrightness", backgroundBrightness);
 
-        glActiveTexture(GL_TEXTURE0);
-        AssetManager.get(font).bind();
         glBindVertexArray(AssetManager.get(CoreVertexArrays.TEXT_ROW).id());
         glEnableVertexAttribArray(0);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, AssetManager.get(CoreBuffers.TEXT_ELEMENT_ARRAY_BUFFER).id());
@@ -61,11 +61,12 @@ public final class TextShader extends RenderShader {
     }
 
 
-    public static float getTextLength(String text, float charWidth, boolean scalesWithGuiSize) {
+    public static float getTextLength(String text, boolean scalesWithGuiSize) {
         FontOption font = (FontOption) CoreOptionSettings.FONT.value();
         char[] chars = text.toCharArray();
         byte[] charSizes = font.getCharSizes();
-        float normalizer = 2 / font.getDefaultTextSize().x / Window.getWidth();
+        float charWidth = font.getDefaultTextSize().x;
+        float normalizer = 2 / charWidth / Window.getWidth();
 
         float offset = 0;
         for (int index = 0, max = Math.min(text.length(), MAX_TEXT_LENGTH); index < max; index++)

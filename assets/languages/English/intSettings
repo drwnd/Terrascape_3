@@ -2,8 +2,10 @@ Max Amount of Chat Messages
 Ambient Occlusion Samples
 Break Particle Step Length
 Place Particle Step Length
+Death Particle Step Length
 Render Distance
 Lod Count
 Shadow Cascades Count
 Max Particle Distance
 Max Sound Distance
+Number of Generation Threads

@@ -4,7 +4,7 @@ import core.renderables.*;
 import core.rendering_api.Window;
 import core.utils.MainThread;
 
-import game.player.interaction.Placeable;
+import game.items.Item;
 import game.player.interaction.ShapePlaceable;
 import game.player.interaction.placeable_shapes.*;
 import game.server.Game;
@@ -28,7 +28,7 @@ public final class ShapesTab extends Renderable implements InventoryTab {
         setDoAutoFocusScaling(false);
         setScaleWithGuiSize(false);
 
-        itemNameDisplay.setAddTransparentBackground(true);
+        itemNameDisplay.useSettingAsBackgroundOpacity();
         itemNameDisplay.setDoAutoFocusScaling(false);
         itemNameDisplay.setScaleWithGuiSize(false);
 
@@ -51,7 +51,7 @@ public final class ShapesTab extends Renderable implements InventoryTab {
 
     @Override
     @MainThread
-    public Placeable getSelectedPlaceable(Vector2i pixelCoordinate) {
+    public Item getSelectedItem(Vector2i pixelCoordinate) {
         for (CubeDisplay display : cubeDisplays)
             if (display.display().containsPixelCoordinate(pixelCoordinate)) {
                 if (selectedDisplay == null) return new CubePlaceable(display.material());
@@ -89,17 +89,14 @@ public final class ShapesTab extends Renderable implements InventoryTab {
     @Override
     @MainThread
     public void hoverOver(Vector2i pixelCoordinate) {
-        Inventory.hoverOverCubeDisplays(pixelCoordinate, itemNameDisplay, cubeDisplays, lastCursorPos, this);
+        Inventory.hoverOverCubeDisplays(pixelCoordinate, itemNameDisplay, cubeDisplays, this);
     }
 
     @Override
     @MainThread
     public void dragOver(Vector2i pixelCoordinate) {
         super.dragOver(pixelCoordinate);
-        if (shapePreview == null || pixelCoordinate.x > Window.getWidth() * (shapePreview.getPosition().x + shapePreview.getSize().x)) return;
-
-        shapePreview.rotate(new Vector2i(pixelCoordinate).sub(lastCursorPos));
-        lastCursorPos.set(pixelCoordinate);
+       shapePreview.dragOver(pixelCoordinate);
     }
 
     @Override
@@ -213,15 +210,14 @@ public final class ShapesTab extends Renderable implements InventoryTab {
 
     @MainThread
     private void moveMaterialButtons(float movement) {
-        Vector2f offset = new Vector2f(0.0F, movement);
-        for (CubeDisplay button : cubeDisplays) button.display().move(offset);
+        for (CubeDisplay button : cubeDisplays) button.display().move(0, movement);
     }
 
     private final ArrayList<CubeDisplay> cubeDisplays = new ArrayList<>();
     private final ArrayList<ShapeDisplay> shapeDisplays = new ArrayList<>();
     private final ArrayList<UiBackgroundElement> shapePlaceableSettings = new ArrayList<>();
     private final TextElement itemNameDisplay = new TextElement(new Vector2f());
-    private final Vector2i lastCursorPos = new Vector2i();
+
 
     private ShapeDisplay selectedDisplay;
     private StructureDisplay shapePreview;

@@ -15,7 +15,7 @@ import static game.utils.Constants.*;
 
 public final class MeshGenerator {
 
-    public static final int INTS_PER_VERTEX = 4;
+    public static final int INTS_PER_VERTEX = 2;
     public static final int VERTICES_PER_QUAD = 3; // for 1 Triangle each 3 Vertices
     public static final int PROPERTIES_OFFSET = 24;
     public static final byte OPAQUE = GRASS;
@@ -35,11 +35,14 @@ public final class MeshGenerator {
         if (chunk.isAir()) return new Mesh(chunk.X, chunk.Y, chunk.Z, chunk.LOD);
 
         AABB occluder = chunk.getMaterials().getOccluder();
+        occluder.maxX--;
+        occluder.maxY--;
+        occluder.maxZ--;
         chunk.generateToMeshFacesMaps(toMeshFacesMaps, materials, adjacentChunkLayers, neighbors);
 
-        startX = (int) chunk.X << CHUNK_SIZE_BITS;
-        startY = (int) chunk.Y << CHUNK_SIZE_BITS;
-        startZ = (int) chunk.Z << CHUNK_SIZE_BITS;
+        startX = (int) chunk.X << CHUNK_SIZE_BITS & MAX_VERTEX_POSITION_MASK;
+        startY = (int) chunk.Y << CHUNK_SIZE_BITS & MAX_VERTEX_POSITION_MASK;
+        startZ = (int) chunk.Z << CHUNK_SIZE_BITS & MAX_VERTEX_POSITION_MASK;
 
         clear();
         addNorthSouthFaces();
@@ -102,37 +105,24 @@ public final class MeshGenerator {
 
 
     private void clear() {
-        transparentVerticesList.clear();
-        glassVerticesList.clear();
-        for (IntArrayList list : opaqueVerticesLists) list.clear();
+        for (IntArrayList list : verticesLists) list.clear();
         for (ByteArrayList list : adjacentChunkLayers) list.clear();
     }
 
     private Mesh loadMesh(long chunkX, long chunkY, long chunkZ, int lod, AABB occluder, AABB occludee) {
-        int[] vertexCounts = new int[opaqueVerticesLists.length];
-        int[] opaqueVertices = loadOpaqueVertices(vertexCounts);
-        int[] transparentVertices = loadTransparentVertices();
+        int[] vertexCounts = new int[Model.SECTION_COUNT];
+        int[] vertices = loadVertices(vertexCounts);
 
-        return new Mesh(opaqueVertices, vertexCounts, transparentVertices,
-                transparentVerticesList.size() * VERTICES_PER_QUAD / INTS_PER_VERTEX,
-                glassVerticesList.size() * VERTICES_PER_QUAD / INTS_PER_VERTEX,
-                chunkX, chunkY, chunkZ, lod, occluder, occludee);
+        return new Mesh(vertices, vertexCounts, chunkX, chunkY, chunkZ, lod, occluder, occludee);
     }
 
-    private int[] loadTransparentVertices() {
-        int[] transparentVertices = new int[transparentVerticesList.size() + glassVerticesList.size()];
-        transparentVerticesList.copyInto(transparentVertices, 0);
-        glassVerticesList.copyInto(transparentVertices, transparentVerticesList.size());
-        return transparentVertices;
-    }
-
-    private int[] loadOpaqueVertices(int[] vertexCounts) {
+    private int[] loadVertices(int[] vertexCounts) {
         int totalVertexCount = 0, verticesIndex = 0;
-        for (IntArrayList vertexList : opaqueVerticesLists) totalVertexCount += vertexList.size();
+        for (IntArrayList vertexList : verticesLists) totalVertexCount += vertexList.size();
         int[] opaqueVertices = new int[totalVertexCount];
 
-        for (int index = 0; index < opaqueVerticesLists.length; index++) {
-            IntArrayList vertexList = opaqueVerticesLists[index];
+        for (int index = 0; index < verticesLists.length; index++) {
+            IntArrayList vertexList = verticesLists[index];
             vertexCounts[index] = vertexList.size() * VERTICES_PER_QUAD / INTS_PER_VERTEX;
             vertexList.copyInto(opaqueVertices, verticesIndex);
             verticesIndex += vertexList.size();
@@ -141,56 +131,44 @@ public final class MeshGenerator {
     }
 
     private boolean hasOpaqueMesh() {
-        for (IntArrayList verticesList : opaqueVerticesLists) if (!verticesList.isEmpty()) return true;
+        for (int side = 0; side < SIDES_INDEX; side++) if (!verticesLists[side].isEmpty()) return true;
         return false;
     }
 
 
     private AABB getOccludee() {
         AABB occludee = AABB.newMinChunkAABB();
-
-        for (IntArrayList vertices : opaqueVerticesLists) addToAABB(vertices, occludee);
-        addToAABB(transparentVerticesList, occludee);
-        addToAABB(glassVerticesList, occludee);
-
-        occludee.maxX += 1;
-        occludee.maxY += 1;
-        occludee.maxZ += 1;
-        occludee.minX -= 1;
-        occludee.minY -= 1;
-        occludee.minZ -= 1;
+        for (IntArrayList vertices : verticesLists) addToAABB(vertices, occludee);
         return occludee;
     }
 
     private static void addToAABB(IntArrayList vertices, AABB aabb) {
         int[] data = vertices.getData();
         for (int index = 0; index < vertices.size(); index += INTS_PER_VERTEX) {
-            int x = data[index + 0] & CHUNK_SIZE_MASK;
-            int y = data[index + 1] & CHUNK_SIZE_MASK;
-            int z = data[index + 2] & CHUNK_SIZE_MASK;
-            int faceData = data[index + 3];
+            int positionData = data[index];
+            int faceData = data[index + 1];
+            int x = positionData >> MAX_VERTEX_POSITION_BITS * 2 & CHUNK_SIZE_MASK;
+            int y = positionData >> MAX_VERTEX_POSITION_BITS & CHUNK_SIZE_MASK;
+            int z = positionData & CHUNK_SIZE_MASK;
             addToAABB(aabb, x, y, z, faceData);
         }
     }
 
     private static void addToAABB(AABB aabb, int x, int y, int z, int faceData) {
         int side = faceData >> 8 & 7;
-        int faceSize1 = (faceData >> 17 & 63) + 1, faceSize2 = (faceData >> 11 & 63) + 1;
+        int faceSize1 = (faceData >> 17 & 63), faceSize2 = (faceData >> 11 & 63);
 
         int maxX = x + switch (side) {
             case NORTH, SOUTH -> faceSize2;
             case TOP, BOTTOM -> faceSize1;
-            case WEST -> 1;
             default -> 0;
         };
         int maxY = y + switch (side) {
             case NORTH, WEST, SOUTH, EAST -> faceSize1;
-            case TOP -> 1;
             default -> 0;
         };
         int maxZ = z + switch (side) {
             case TOP, BOTTOM, WEST, EAST -> faceSize2;
-            case NORTH -> 1;
             default -> 0;
         };
 
@@ -414,18 +392,18 @@ public final class MeshGenerator {
 
     private void addSideFace(int side, int materialX, int materialY, int materialZ, byte material, int faceSize1, int faceSize2) {
         if ((Material.getProperties(material) & TRANSPARENT) != 0) return;
-        addFace(opaqueVerticesLists[6], side, materialX, materialY, materialZ, material, faceSize1, faceSize2);
+        addFace(verticesLists[6], side, materialX, materialY, materialZ, material, faceSize1, faceSize2);
     }
 
 
     private void addFace(int side, int materialX, int materialY, int materialZ, byte material, int faceSize1, int faceSize2) {
         int renderingType = Material.getProperties(material) & RENDERING_TYPE_MASK;
         if (renderingType == GLASS_RENDERING)
-            addFace(glassVerticesList, side, materialX, materialY, materialZ, material, faceSize1, faceSize2);
+            addFace(verticesLists[GLASS_INDEX], side, materialX, materialY, materialZ, material, faceSize1, faceSize2);
         else if (renderingType == TRANSPARENT_RENDERING)
-            addFace(transparentVerticesList, side, materialX, materialY, materialZ, material, faceSize1, faceSize2);
+            addFace(verticesLists[TRANSPARENT_INDEX], side, materialX, materialY, materialZ, material, faceSize1, faceSize2);
         else //if (renderingType == OPAQUE_RENDERING)
-            addFace(opaqueVerticesLists[side], side, materialX, materialY, materialZ, material, faceSize1, faceSize2);
+            addFace(verticesLists[side], side, materialX, materialY, materialZ, material, faceSize1, faceSize2);
     }
 
     private int growFace1stDirection(long[] toMeshFacesMap, int growStart, int fixedStart, byte material) {
@@ -454,9 +432,7 @@ public final class MeshGenerator {
     }
 
     private void addFace(IntArrayList vertices, int side, int materialX, int materialY, int materialZ, byte material, int faceSize1, int faceSize2) {
-        vertices.add(startX | materialX);
-        vertices.add(startY | materialY);
-        vertices.add(startZ | materialZ);
+        vertices.add((startX | materialX) << MAX_VERTEX_POSITION_BITS * 2 | (startY | materialY) << MAX_VERTEX_POSITION_BITS | (startZ | materialZ));
         vertices.add(Material.getProperties(material) << PROPERTIES_OFFSET | faceSize1 << 17 | faceSize2 << 11 | side << 8 | material & 0xFF);
     }
 
@@ -470,10 +446,9 @@ public final class MeshGenerator {
             new ByteArrayList(64), new ByteArrayList(64), new ByteArrayList(64)
     };
 
-    private static final int EXPECTED_LIST_SIZE = CHUNK_SIZE * CHUNK_SIZE;
-    private final IntArrayList transparentVerticesList = new IntArrayList(EXPECTED_LIST_SIZE), glassVerticesList = new IntArrayList(EXPECTED_LIST_SIZE);
-    private final IntArrayList[] opaqueVerticesLists = new IntArrayList[]{
+    private static final int EXPECTED_LIST_SIZE = 2048;
+    private final IntArrayList[] verticesLists = new IntArrayList[]{
             new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE),
             new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE),
-            new IntArrayList(EXPECTED_LIST_SIZE)};
+            new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE), new IntArrayList(EXPECTED_LIST_SIZE)};
 }

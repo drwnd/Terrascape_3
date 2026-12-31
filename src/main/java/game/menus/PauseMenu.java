@@ -10,17 +10,16 @@ import core.rendering_api.MenuInput;
 import core.rendering_api.Window;
 import core.rendering_api.shaders.GuiShader;
 import core.assets.CoreShaders;
+import core.utils.MainThread;
 
 import game.language.UiMessages;
 import game.server.Game;
 import game.settings.FloatSettings;
 
-import core.utils.MainThread;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
-import static org.lwjgl.glfw.GLFW.GLFW_PRESS;
+import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL46.*;
 
 public final class PauseMenu extends Renderable {

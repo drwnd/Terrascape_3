@@ -12,17 +12,19 @@ public enum IntSettings implements IntSetting {
     AMBIENT_OCCLUSION_SAMPLES(0, 51, 51),
     BREAK_PARTICLE_STEP_LENGTH(1, 16, 2),
     PLACE_PARTICLE_STEP_LENGTH(1, 16, 1),
+    DEATH_PARTICLE_STEP_LENGTH(1, 16, 1),
     RENDER_DISTANCE(2, 16, 6, Game::updateRenderDistance),
     LOD_COUNT(1, 20, 10, Game::updateLodCount),
     SHADOW_CASCADES_COUNT(1, 10, 1, Renderer::reloadShadowMaps),
     MAX_PARTICLE_DISTANCE(0, 1000, 500),
     MAX_SOUND_DISTANCE(0, 1000, 500),
+    GENERATION_THREADS(1, 10, 3),
 
     DEBUG_VISUALIZATION_LOD(0, LOD_COUNT.max - 1, 0),
     BREAK_PLACE_SIZE(0, CHUNK_SIZE_BITS + 2, 4),
     BREAK_PLACE_ALIGN(0, CHUNK_SIZE_BITS + 2, 4),
     REACH(0, 500, 112),
-    BREAK_PLACE_INTERVALL(1, 20, 4);
+    BREAK_PLACE_INTERVAL(1, 20, 4);
 
     IntSettings(int min, int max, int defaultValue) {
         this.min = min;

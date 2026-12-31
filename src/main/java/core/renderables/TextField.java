@@ -95,15 +95,15 @@ public class TextField extends UiButton {
             int cursorIndex = ((TextFieldInput) Window.getInput()).getCursorIndex();
             Vector2f defaultTextSize = ((FontOption) CoreOptionSettings.FONT.value()).getDefaultTextSize();
 
-            float cursorIndexOffset = TextShader.getTextLength(text.substring(0, cursorIndex), defaultTextSize.x, scalesWithGuiSize());
-            cursorIndexOffset /= getSizeToParent().x * blackBox.getSizeToParent().x;
+            float cursorIndexOffset = TextShader.getTextLength(text.substring(0, cursorIndex), scalesWithGuiSize());
+            cursorIndexOffset /= getSize().x * blackBox.getSizeToParent().x;
             if (allowsFocusScaling() && isFocused()) cursorIndexOffset /= getScalingFactor();
             cursorIndexOffset += textElement.getOffsetToParent().x;
 
             float textSize = CoreFloatSettings.TEXT_SIZE.value();
             float charHeight = Window.getHeight() * defaultTextSize.y * textSize;
             float indicatorHeight = textSize * charHeight / (blackBox.getSize().y * Window.getHeight());
-            float indicatorWidth = TextShader.getTextLength("|", defaultTextSize.x, scalesWithGuiSize()) * 0.5F / blackBoxSize;
+            float indicatorWidth = TextShader.getTextLength("|", scalesWithGuiSize()) * 0.5F / blackBoxSize;
 
             cursorIndicator.setOffsetToParent(cursorIndexOffset, 0.5F - indicatorHeight * 0.5F);
             cursorIndicator.setSizeToParent(indicatorWidth, indicatorHeight);

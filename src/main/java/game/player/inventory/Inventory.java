@@ -5,7 +5,6 @@ import core.language.Language;
 import core.renderables.*;
 
 import core.rendering_api.Debug;
-import core.rendering_api.Input;
 import core.rendering_api.Window;
 import core.sound.Sound;
 import game.language.UiMessages;
@@ -82,6 +81,7 @@ public final class Inventory extends UiElement {
         if (!isVisible()) return;
 
         structureTab.reloadStructureButtons();
+        miscellaneousTab.updateDisplayPositions();
         ShapesTab.updateDisplayPositions(cubeDisplays, shapesTab.getAspectRatio());
     }
 
@@ -114,15 +114,15 @@ public final class Inventory extends UiElement {
         if (action != GLFW_PRESS || !isVisible()) return;
         Hotbar hotbar = Game.getPlayer().getHotbar();
 
-        if (button == KeySettings.HOTBAR_SLOT_1.keybind()) hotbar.setContent(0, openInventoryTab.getSelectedPlaceable(pixelCoordinate));
-        if (button == KeySettings.HOTBAR_SLOT_2.keybind()) hotbar.setContent(1, openInventoryTab.getSelectedPlaceable(pixelCoordinate));
-        if (button == KeySettings.HOTBAR_SLOT_3.keybind()) hotbar.setContent(2, openInventoryTab.getSelectedPlaceable(pixelCoordinate));
-        if (button == KeySettings.HOTBAR_SLOT_4.keybind()) hotbar.setContent(3, openInventoryTab.getSelectedPlaceable(pixelCoordinate));
-        if (button == KeySettings.HOTBAR_SLOT_5.keybind()) hotbar.setContent(4, openInventoryTab.getSelectedPlaceable(pixelCoordinate));
-        if (button == KeySettings.HOTBAR_SLOT_6.keybind()) hotbar.setContent(5, openInventoryTab.getSelectedPlaceable(pixelCoordinate));
-        if (button == KeySettings.HOTBAR_SLOT_7.keybind()) hotbar.setContent(6, openInventoryTab.getSelectedPlaceable(pixelCoordinate));
-        if (button == KeySettings.HOTBAR_SLOT_8.keybind()) hotbar.setContent(7, openInventoryTab.getSelectedPlaceable(pixelCoordinate));
-        if (button == KeySettings.HOTBAR_SLOT_9.keybind()) hotbar.setContent(8, openInventoryTab.getSelectedPlaceable(pixelCoordinate));
+        if (button == KeySettings.HOTBAR_SLOT_1.keybind()) hotbar.setContent(0, openInventoryTab.getSelectedItem(pixelCoordinate));
+        if (button == KeySettings.HOTBAR_SLOT_2.keybind()) hotbar.setContent(1, openInventoryTab.getSelectedItem(pixelCoordinate));
+        if (button == KeySettings.HOTBAR_SLOT_3.keybind()) hotbar.setContent(2, openInventoryTab.getSelectedItem(pixelCoordinate));
+        if (button == KeySettings.HOTBAR_SLOT_4.keybind()) hotbar.setContent(3, openInventoryTab.getSelectedItem(pixelCoordinate));
+        if (button == KeySettings.HOTBAR_SLOT_5.keybind()) hotbar.setContent(4, openInventoryTab.getSelectedItem(pixelCoordinate));
+        if (button == KeySettings.HOTBAR_SLOT_6.keybind()) hotbar.setContent(5, openInventoryTab.getSelectedItem(pixelCoordinate));
+        if (button == KeySettings.HOTBAR_SLOT_7.keybind()) hotbar.setContent(6, openInventoryTab.getSelectedItem(pixelCoordinate));
+        if (button == KeySettings.HOTBAR_SLOT_8.keybind()) hotbar.setContent(7, openInventoryTab.getSelectedItem(pixelCoordinate));
+        if (button == KeySettings.HOTBAR_SLOT_9.keybind()) hotbar.setContent(8, openInventoryTab.getSelectedItem(pixelCoordinate));
     }
 
     void handleScroll(Vector2i pixelCoordinate, double yScroll) {
@@ -135,8 +135,7 @@ public final class Inventory extends UiElement {
 
 
     @MainThread
-    static void hoverOverCubeDisplays(Vector2i pixelCoordinate, TextElement itemNameDisplay, ArrayList<CubeDisplay> cubeDisplays, Vector2i lastCursorPos, Renderable tab) {
-        if (!Input.isKeyPressed(GLFW_MOUSE_BUTTON_LEFT | Input.IS_MOUSE_BUTTON)) lastCursorPos.set(pixelCoordinate);
+    static void hoverOverCubeDisplays(Vector2i pixelCoordinate, TextElement itemNameDisplay, ArrayList<CubeDisplay> cubeDisplays, Renderable tab) {
         itemNameDisplay.setVisible(false);
         for (CubeDisplay display : cubeDisplays) {
             StructureDisplay structureDisplay = display.display();

@@ -4,16 +4,20 @@ import core.sound.Sound;
 import core.utils.FileManager;
 import core.utils.MathUtils;
 
+import game.entities.Entity;
 import game.server.generation.WorldGeneration;
 import game.server.generation.WorldGenerationSettings;
 import game.server.saving.ChunkSaver;
 import game.settings.IntSettings;
+
 import core.utils.MainThread;
+
 import game.utils.Position;
 import game.utils.Status;
 import game.utils.Utils;
 
 import java.io.File;
+import java.util.ArrayList;
 
 import static game.utils.Constants.*;
 
@@ -28,14 +32,15 @@ public final class World {
     public final long lastPlayedAsMs;
     public final String name, fileName, created, lastPlayed;
     public final WorldGenerationSettings worldGenerationSettings;
+    public final ArrayList<Entity> entities;
 
     @MainThread
     public World(World world) {
-        this(world.worldGenerationSettings, world.name, world.created, world.lastPlayed, world.lastPlayedAsMs, true);
+        this(world.worldGenerationSettings, world.name, world.created, world.lastPlayed, world.lastPlayedAsMs, world.entities, true);
     }
 
     @MainThread
-    public World(WorldGenerationSettings worldGenerationSettings, String name, String created, String lastPlayed, long lastPlayedAsMs, boolean createChunksArray) {
+    public World(WorldGenerationSettings worldGenerationSettings, String name, String created, String lastPlayed, long lastPlayedAsMs, ArrayList<Entity> entities, boolean createChunksArray) {
         int renderDistance = IntSettings.RENDER_DISTANCE.value();
 
         LOD_COUNT = IntSettings.LOD_COUNT.value();
@@ -52,6 +57,7 @@ public final class World {
         this.worldGenerationSettings = worldGenerationSettings;
         this.lastPlayedAsMs = lastPlayedAsMs;
         this.fileName = Utils.sanitizeFileName(name);
+        this.entities = entities;
     }
 
     @MainThread
@@ -78,8 +84,7 @@ public final class World {
                 for (Chunk chunk : oldWorld.chunks[lod]) {
                     if (chunk == null) continue;
                     if (Utils.outsideChunkKeepDistance(cameraX, cameraY, cameraZ, chunk.X, chunk.Y, chunk.Z, chunk.LOD)) {
-                        if (chunk.isModified())
-                            saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID, chunk.LOD));
+                        if (chunk.isModified()) saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID));
                         continue;
                     }
                     chunk.INDEX = Utils.getChunkIndex(chunk.X, chunk.Y, chunk.Z, chunk.LOD, renderDistance);
@@ -102,19 +107,20 @@ public final class World {
         lastPlayed = oldWorld.lastPlayed;
         worldGenerationSettings = oldWorld.worldGenerationSettings;
         lastPlayedAsMs = oldWorld.lastPlayedAsMs;
+        entities = oldWorld.entities;
         this.fileName = Utils.sanitizeFileName(name);
     }
 
     @MainThread
     public static void init() {
         WorldGeneration.setSettings(Game.getWorld().worldGenerationSettings);
-        ChunkSaver.generateHigherLODs();
+        ChunkSaver.generateHigherLODs(1, IntSettings.LOD_COUNT.value(), true);
         Server.loadImmediateSurroundings();
         Sound.setDistanceScaler(0.0625F);
     }
 
     public Chunk getChunk(long chunkX, long chunkY, long chunkZ, int lod) {
-        return chunks[lod][Utils.getChunkIndex(chunkX, chunkY, chunkZ, lod)];
+        return chunks[lod][Utils.getChunkIndex(chunkX, chunkY, chunkZ)];
     }
 
     public Chunk getChunk(int chunkIndex, int lod) {
@@ -164,7 +170,7 @@ public final class World {
         for (Chunk[] lod : chunks)
             for (Chunk chunk : lod) {
                 if (chunk == null || !chunk.isModified()) continue;
-                saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID, chunk.LOD));
+                saver.save(chunk, ChunkSaver.getSaveFileLocation(chunk.ID));
             }
 
         deleteHigherLODs(LOD_COUNT - 1);

@@ -1,7 +1,7 @@
 #version 460 core
 
 out vec3 totalPosition;
-flat out int side;
+out vec3 normal;
 
 uniform mat4 projectionViewMatrix;
 uniform ivec3 iCameraPosition;
@@ -33,9 +33,10 @@ ivec3 getFacePositions(int side, int currentVertexId) {
 }
 
 void main() {
-    side = gl_VertexID / 6;
+    int side = gl_VertexID / 6;
     int currentVertexId = gl_VertexID % 6;
 
     totalPosition = getFacePositions(side, currentVertexId) - iCameraPosition + NORMALS[side] * 0.01;
+    normal = NORMALS[side];
     gl_Position = projectionViewMatrix * vec4(totalPosition, 1.0);
 }

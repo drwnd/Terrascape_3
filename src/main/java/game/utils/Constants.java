@@ -5,7 +5,7 @@ import game.server.material.Properties;
 
 public final class Constants {
 
-    public static final float Z_NEAR = 0.8208F; // Just barely can't xRay
+    public static final float Z_NEAR = 0.1F;
     public static final float Z_FAR = Float.POSITIVE_INFINITY;
     public static final int PERSPECTIVE_OFFSET_LENGTH = 64;
 
@@ -17,8 +17,10 @@ public final class Constants {
 
     public static final int MAX_STRUCTURE_SIZE = 512;
 
+    public static final int MAX_VERTEX_POSITION_BITS = 10;
+    public static final int MAX_VERTEX_POSITION_MASK = (1 << MAX_VERTEX_POSITION_BITS) - 1;
+
     // Make into settings later
-    public static final byte NUMBER_OF_GENERATION_THREADS = 3;
     public static final int MAX_STRUCTURE_LOD = 4;
     public static final int MAX_STRUCTURE_FEATURE_LOD = 1;
 
@@ -30,27 +32,31 @@ public final class Constants {
     /**
      * Positive Z.
      */
-    public static final byte NORTH = 0;
+    public static final int NORTH = 0;
     /**
      * Positive Y.
      */
-    public static final byte TOP = 1;
+    public static final int TOP = 1;
     /**
      * Positive X.
      */
-    public static final byte WEST = 2;
+    public static final int WEST = 2;
     /**
      * Negative Z.
      */
-    public static final byte SOUTH = 3;
+    public static final int SOUTH = 3;
     /**
      * Negative Y.
      */
-    public static final byte BOTTOM = 4;
+    public static final int BOTTOM = 4;
     /**
      * Negative X.
      */
-    public static final byte EAST = 5;
+    public static final int EAST = 5;
+
+    public static final int SIDES_INDEX = 6;
+    public static final int TRANSPARENT_INDEX = 7;
+    public static final int GLASS_INDEX = 8;
 
     public static final int X_COMPONENT = 0;
     public static final int Y_COMPONENT = 1;
@@ -67,7 +73,7 @@ public final class Constants {
     public static final int TRANSPARENT_RENDERING = 0x40000000;
     public static final int GLASS_RENDERING = 0x80000000;
 
-    // All materials
+    // Commonly used materials for convenience
     public static final byte AIR = Materials.AIR.id();
     public static final byte OUT_OF_WORLD = Materials.OUT_OF_WORLD.id();
     public static final byte WATER = Materials.WATER.id();

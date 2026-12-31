@@ -3,11 +3,10 @@ package game.settings;
 import core.settings.ToggleSetting;
 
 import static org.lwjgl.glfw.GLFW.*;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_F3;
 
 public enum ToggleSettings implements ToggleSetting {
     SCROLL_HOTBAR(true),
-    USE_SHADOW_MAPPING(false),
+    USE_SHADOW_MAPPING(true),
     USE_AMBIENT_OCCLUSION(true),
     SHOW_BREAK_PARTICLES(true),
     SHOW_SHAPE_PLACE_PARTICLES(true),
@@ -23,14 +22,16 @@ public enum ToggleSettings implements ToggleSetting {
     NO_CLIP(false),
     CULLING_COMPUTATION(true),
     OPEN_DEBUG_MENU(false, GLFW_KEY_F3),
-    TOGGLE_X_RAY(false),
+    X_RAY(false),
     RENDER_OCCLUDERS(false),
     RENDER_OCCLUDEES(false),
     RENDER_DEPTH_MAP(false),
     RENDER_SHADOW_MAP(false),
     RENDER_SHADOW_COLORS(false),
     RENDER_ACCUMULATION_TEXTURE(false),
-    RENDER_REVEAL_TEXTURE(false);
+    RENDER_REVEAL_TEXTURE(false),
+    RENDER_ENTITY_HITBOXES(false),
+    USE_BUFFER_FENCE(true);
 
     ToggleSettings(boolean defaultValue) {
         this.defaultValue = defaultValue;

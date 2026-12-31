@@ -157,9 +157,8 @@ public class AssetPackSection extends CoreSettingsRenderable {
     @Override
     @MainThread
     public void scrollSettingButtons(float scroll) {
-        Vector2f offset = new Vector2f(0, scroll);
-        for (Renderable renderable : inactivePackElements) renderable.move(offset);
-        for (Renderable renderable : activePackElements) renderable.move(offset);
+        for (Renderable renderable : inactivePackElements) renderable.move(0, scroll);
+        for (Renderable renderable : activePackElements) renderable.move(0, scroll);
     }
 
     @Override

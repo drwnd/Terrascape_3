@@ -8,7 +8,7 @@ import org.joml.Vector3f;
 
 import static game.utils.Constants.*;
 
-public final class Position implements Distanceable {
+public final class Position implements Distanceable, Saver.Savable {
 
     public long longX, longY, longZ;
     public float fractionX, fractionY, fractionZ;
@@ -27,14 +27,9 @@ public final class Position implements Distanceable {
         return new Position(saver.loadLong(), saver.loadLong(), saver.loadLong(), saver.loadFloat(), saver.loadFloat(), saver.loadFloat());
     }
 
-
     public Position() {
-        this.longX = 0L;
-        this.longY = 0L;
-        this.longZ = 0L;
-        this.fractionX = 0.0F;
-        this.fractionY = 0.0F;
-        this.fractionZ = 0.0F;
+        longX = longY = longZ = 0L;
+        fractionX = fractionY = fractionZ = 0.0F;
     }
 
     public Position(long longX, long longY, long longZ, float fractionX, float fractionY, float fractionZ) {
@@ -140,10 +135,6 @@ public final class Position implements Distanceable {
 
     public Vector3l longPosition() {
         return new Vector3l(longX, longY, longZ);
-    }
-
-    public Vector3f fractionPosition() {
-        return new Vector3f(fractionX, fractionY, fractionZ);
     }
 
     public boolean sharesChunkWith(Position position) {
