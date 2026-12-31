@@ -392,13 +392,13 @@ public final class RenderingOptimizer {
         long distanceZ = Utils.getWrappedChunkCoordinate(chunkZ, cameraChunkZ >> lod, lod) - (cameraChunkZ >> lod);
 
         int index = Utils.getChunkIndex(chunkX + (distanceX > 0 ? -1 : 1), chunkY, chunkZ);
-        if ((visibilityBits[lod][index >> 6] & 1L << index) == 0) return true;
+        if (meshCollector.isVisible(index, lod) && (visibilityBits[lod][index >> 6] & 1L << index) == 0) return true;
 
         index = Utils.getChunkIndex(chunkX, chunkY, chunkZ + (distanceZ > 0 ? -1 : 1));
-        if ((visibilityBits[lod][index >> 6] & 1L << index) == 0) return true;
+        if (meshCollector.isVisible(index, lod) && (visibilityBits[lod][index >> 6] & 1L << index) == 0) return true;
 
         index = Utils.getChunkIndex(chunkX, chunkY + (distanceY > 0 ? -1 : 1), chunkZ);
-        return (visibilityBits[lod][index >> 6] & 1L << index) == 0;
+        return meshCollector.isVisible(index, lod) && (visibilityBits[lod][index >> 6] & 1L << index) == 0;
     }
 
     @MainThread

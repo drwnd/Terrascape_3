@@ -89,17 +89,7 @@ bool testAABB(float minX, float minY, float minZ, float maxX, float maxY, float 
     pz.x * (pz.x < 0 ? minX : maxX) + pz.y * (pz.y < 0 ? minY : maxY) + pz.z * (pz.z < 0 ? minZ : maxZ) >= -pz.w;
 }
 
-bool isInFrustum(int lod, int chunkX, int chunkY, int chunkZ, int xs, int ys, int zs) {
-    ivec3 iMinPosition = ivec3(
-    (chunkX << CHUNK_SIZE_BITS | (xs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod,
-    (chunkY << CHUNK_SIZE_BITS | (ys & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod,
-    (chunkZ << CHUNK_SIZE_BITS | (zs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod);
-
-    ivec3 iMaxPosition = ivec3(
-    ((chunkX << CHUNK_SIZE_BITS | (xs & MAX_XYZ_MASK)) + 1) << lod,
-    ((chunkY << CHUNK_SIZE_BITS | (ys & MAX_XYZ_MASK)) + 1) << lod,
-    ((chunkZ << CHUNK_SIZE_BITS | (zs & MAX_XYZ_MASK)) + 1) << lod);
-
+bool isInFrustum(ivec3 iMinPosition, ivec3 iMaxPosition) {
     vec3 minPosition = vec3(iMinPosition - iCameraPosition);
     vec3 maxPosition = vec3(iMaxPosition - iCameraPosition);
     return testAABB(minPosition.x, minPosition.y, minPosition.z, maxPosition.x, maxPosition.y, maxPosition.z);
@@ -160,7 +150,17 @@ void main() {
     int chunkY = (model.chunkY) >> CHUNK_SIZE_BITS;
     int chunkZ = (model.chunkZ) >> CHUNK_SIZE_BITS;
 
-    if (!isInFrustum(lod, chunkX, chunkY, chunkZ, model.AABBXs, model.AABBYs, model.AABBZs)) return;
+    ivec3 iMinPosition = ivec3(
+    (chunkX << CHUNK_SIZE_BITS | (model.AABBXs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod,
+    (chunkY << CHUNK_SIZE_BITS | (model.AABBYs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod,
+    (chunkZ << CHUNK_SIZE_BITS | (model.AABBZs & MIN_XYZ_MASK) >> CHUNK_SIZE_BITS) << lod);
+
+    ivec3 iMaxPosition = ivec3(
+    ((chunkX << CHUNK_SIZE_BITS | (model.AABBXs & MAX_XYZ_MASK)) + 1) << lod,
+    ((chunkY << CHUNK_SIZE_BITS | (model.AABBYs & MAX_XYZ_MASK)) + 1) << lod,
+    ((chunkZ << CHUNK_SIZE_BITS | (model.AABBZs & MAX_XYZ_MASK)) + 1) << lod);
+
+    if (!isInFrustum(iMinPosition, iMaxPosition)) return;
 
     ivec3 total = ivec3(
     chunkX << CHUNK_SIZE_BITS + lod,
@@ -181,12 +181,12 @@ void main() {
     ivec3 position = ivec3(chunkX, chunkY, chunkZ) << CHUNK_SIZE_BITS & ~MAX_VERTEX_POSITION_MASK;
 
     uint index = atomicCounterIncrement(counters[lod]);
-    addOpaque(index * 7 + NORTH, lod, position, northIndex, model.vertexCounts[NORTH], bool((cameraChunkPosition.z >> lod) >= chunkZ), forceVisible);
-    addOpaque(index * 7 + TOP, lod, position, topIndex, model.vertexCounts[TOP], bool((cameraChunkPosition.y >> lod) >= chunkY), forceVisible);
-    addOpaque(index * 7 + WEST, lod, position, westIndex, model.vertexCounts[WEST], bool((cameraChunkPosition.x >> lod) >= chunkX), forceVisible);
-    addOpaque(index * 7 + SOUTH, lod, position, southIndex, model.vertexCounts[SOUTH], bool((cameraChunkPosition.z >> lod) <= chunkZ), forceVisible);
-    addOpaque(index * 7 + BOTTOM, lod, position, bottomIndex, model.vertexCounts[BOTTOM], bool((cameraChunkPosition.y >> lod) <= chunkY), forceVisible);
-    addOpaque(index * 7 + EAST, lod, position, eastIndex, model.vertexCounts[EAST], bool((cameraChunkPosition.x >> lod) <= chunkX), forceVisible);
+    addOpaque(index * 7 + NORTH, lod, position, northIndex, model.vertexCounts[NORTH], bool(iCameraPosition.z >= iMinPosition.z), forceVisible);
+    addOpaque(index * 7 + TOP, lod, position, topIndex, model.vertexCounts[TOP], bool(iCameraPosition.y >= iMinPosition.y), forceVisible);
+    addOpaque(index * 7 + WEST, lod, position, westIndex, model.vertexCounts[WEST], bool(iCameraPosition.x >= iMinPosition.x), forceVisible);
+    addOpaque(index * 7 + SOUTH, lod, position, southIndex, model.vertexCounts[SOUTH], bool(iCameraPosition.z <= iMaxPosition.z), forceVisible);
+    addOpaque(index * 7 + BOTTOM, lod, position, bottomIndex, model.vertexCounts[BOTTOM], bool(iCameraPosition.y <= iMaxPosition.y), forceVisible);
+    addOpaque(index * 7 + EAST, lod, position, eastIndex, model.vertexCounts[EAST], bool(iCameraPosition.x <= iMaxPosition.x), forceVisible);
     addOpaque(index * 7 + SIDES, lod, position, sidesIndex, model.vertexCounts[SIDES], bool((lodBorderBits[modelIndex >> 5] & (1 << (modelIndex & 31))) != 0), forceVisible);
 
     addTransparent(index, lod, position, transparentIndex, model.vertexCounts[TRANSPARENT_INDEX], forceVisible);

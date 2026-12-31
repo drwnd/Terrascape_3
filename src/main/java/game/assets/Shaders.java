@@ -28,7 +28,7 @@ public enum Shaders implements ShaderIdentifier {
 
     CULLING_OCCLUSION_CULLING_DISABLED("CullingOcclusionCullingDisabled.comp"),
     CULLING_OCCLUSION_CULLING_NORMAL("CullingOcclusionCullingNormal.comp"),
-    CULLING_OCCLUSION_CULLING_AGGRESSIVE("CullingOcclusionCullingActive.comp"),
+    CULLING_OCCLUSION_CULLING_AGGRESSIVE("CullingOcclusionCullingAggressive.comp"),
     SHADOW_MAPPING("ShadowMapping.comp"),
     POPULATE_OCCLUDERS("PopulateOccluders.comp"),
     AABB_COMMANDS("GenerateAABBCommands.comp"),
