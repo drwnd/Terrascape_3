@@ -115,7 +115,7 @@ void main() {
         color = texture(textures, vec3(textureCoordinate, material));
         emissivness = texture(propertiesTextures, vec3(textureCoordinate, material)).r;
     }
-    if (color.a == 0.0) discard;
+    if (color.a < 0.5) discard;
     fragColor = vec4(getColor(color.rgb, voxelPosition, emissivness), 1);
     intPos = ivec4(floor(voxelPosition), 7);
 }

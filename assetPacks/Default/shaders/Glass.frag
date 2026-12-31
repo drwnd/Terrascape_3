@@ -33,7 +33,7 @@ void main() {
     int material = textureData & 0xFF;
 
     vec4 color = texture(textures, vec3(getUVOffset(side), textureData & 0xFF));
-    if (color.a == 0) discard;
+    if (color.a < 0.5) discard;
 
     fragColor = color;
 }

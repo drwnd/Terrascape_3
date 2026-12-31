@@ -124,7 +124,7 @@ void main() {
     vec3 textureCoord = vec3(getUVOffset(side), material);
 
     fragColor = texture(textures, textureCoord);
-    if (fragColor.a != 1) discard;
+    if (fragColor.a < 0.5) discard;
 
     fragColor.rgb = getColor(fragColor.rgb, textureCoord);
     intPos = ivec4(ivec3(floor(voxelPosition - normal * 0.5)), side);
