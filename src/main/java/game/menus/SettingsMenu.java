@@ -87,6 +87,8 @@ public final class SettingsMenu extends SettingsRenderable {
         section.addSlider(FloatSettings.CROSSHAIR_SIZE);
         section.addSlider(FloatSettings.HOTBAR_SIZE);
         section.addToggle(ToggleSettings.RENDER_HUD);
+        section.addToggle(CoreToggleSettings.USE_MIPMAPS);
+        section.addSlider(CoreFloatSettings.MAX_TEXTURE_ANISOTROPY);
         section.addToggle(ToggleSettings.USE_SHADOW_MAPPING);
         section.addToggle(ToggleSettings.PARTICLES_CAST_SHADOWS);
         section.addToggle(ToggleSettings.GLASS_CASTS_SHADOWS);

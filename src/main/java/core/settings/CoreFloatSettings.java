@@ -1,5 +1,6 @@
 package core.settings;
 
+import core.assets.AssetManager;
 import core.utils.MathUtils;
 
 public enum CoreFloatSettings implements FloatSetting {
@@ -9,7 +10,17 @@ public enum CoreFloatSettings implements FloatSetting {
     UI_AUDIO(0.0F, 5.0F, 1.0F, 0.01F),
     RIM_THICKNESS(0.0F, 0.1F, 0.015625F),
     TEXT_BACKGROUND_OPACITY(0.0F, 1.0F, 0.75F, 0.01F),
-    TEXT_BACKGROUND_BRIGHTNESS(0.0F, 1.0F, 0.2F, 0.01F);
+    TEXT_BACKGROUND_BRIGHTNESS(0.0F, 1.0F, 0.2F, 0.01F),
+    MAX_TEXTURE_ANISOTROPY(1.0F, 16.0F, 4.0F, 0.1F, AssetManager::deleteAll);
+
+    CoreFloatSettings(float min, float max, float defaultValue, float accuracy, Runnable changeCallback) {
+        this.min = min;
+        this.max = max;
+        this.defaultValue = defaultValue;
+        this.value = defaultValue;
+        this.accuracy = accuracy;
+        this.changeCallback = changeCallback;
+    }
 
     CoreFloatSettings(float min, float max, float defaultValue, float accuracy) {
         this.min = min;
@@ -17,6 +28,7 @@ public enum CoreFloatSettings implements FloatSetting {
         this.defaultValue = defaultValue;
         this.value = defaultValue;
         this.accuracy = accuracy;
+        changeCallback = null;
     }
 
     CoreFloatSettings(float min, float max, float defaultValue) {
@@ -25,11 +37,14 @@ public enum CoreFloatSettings implements FloatSetting {
         this.defaultValue = defaultValue;
         this.value = defaultValue;
         this.accuracy = 0.00001F;
+        changeCallback = null;
     }
 
     @Override
     public void setValue(float value) {
+        float oldValue = this.value;
         this.value = value;
+        if (oldValue != value && changeCallback != null) changeCallback.run();
     }
 
     @Override
@@ -66,6 +81,7 @@ public enum CoreFloatSettings implements FloatSetting {
 
     private final float min, max, defaultValue, accuracy;
     private float value;
+    private final Runnable changeCallback;
 
     @Override
     public String translationFileName() {

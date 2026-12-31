@@ -3,9 +3,11 @@ package core.rendering_api;
 import core.assets.Texture;
 import core.assets.Texture2D;
 import core.assets.TextureArray;
+import core.settings.CoreFloatSettings;
+import core.settings.CoreToggleSettings;
 import core.utils.MainThread;
 
-import static org.lwjgl.opengl.GL43.*;
+import static org.lwjgl.opengl.GL46.*;
 
 public final class CoreObjectLoader {
 
@@ -32,9 +34,13 @@ public final class CoreObjectLoader {
                             texture.width(), texture.width(), 1);
         }
         glBindTexture(GL_TEXTURE_2D_ARRAY, textureArray);
-        glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
-        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        if (CoreToggleSettings.USE_MIPMAPS.value()) {
+            float maxAnisotropy = Math.min(CoreFloatSettings.MAX_TEXTURE_ANISOTROPY.value(), glGetFloat(GL_MAX_TEXTURE_MAX_ANISOTROPY));
+            glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+            glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY, maxAnisotropy);
+        }
         glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 
         int[] textureSizes = new int[textures.length];

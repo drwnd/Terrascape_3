@@ -1,21 +1,31 @@
 package core.settings;
 
+import core.assets.AssetManager;
+
 import static org.lwjgl.glfw.GLFW.*;
 
 public enum CoreToggleSettings implements ToggleSetting {
     RAW_MOUSE_INPUT(true),
-    ENABLE_OPENGL_DEBUG_CONTEXT(false);
+    ENABLE_OPENGL_DEBUG_CONTEXT(false),
+    USE_MIPMAPS(true, AssetManager::deleteAll);
 
     CoreToggleSettings(boolean defaultValue) {
+        this(defaultValue, null);
+    }
+
+    CoreToggleSettings(boolean defaultValue, Runnable changeCallback) {
         this.defaultValue = defaultValue;
         this.value = defaultValue;
         this.defaultKeybind = GLFW_KEY_UNKNOWN;
         this.keybind = defaultKeybind;
+        this.changeCallback = changeCallback;
     }
 
     @Override
     public void setValue(boolean value) {
+        boolean oldValue = this.value;
         this.value = value;
+        if (oldValue != value && changeCallback != null) changeCallback.run();
     }
 
     @Override
@@ -53,4 +63,5 @@ public enum CoreToggleSettings implements ToggleSetting {
 
     private final int defaultKeybind;
     private int keybind;
+    private final Runnable changeCallback;
 }
