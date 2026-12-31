@@ -1,6 +1,6 @@
 #version 460 core
-#define MAX_AMOUNT_OF_MATERIALS 256
 #define WATER 4
+
 const int HEAD_UNDER_WATER_BIT = 1;
 const int DO_SHADOW_MAPPING_BIT = 2;
 const int DO_GLASS_SHADOWS_BIT = 4;
@@ -21,7 +21,6 @@ uniform sampler2DArrayShadow shadowMap;
 uniform sampler2DArray shadowColor;
 uniform mat4[10] sunMatrices;
 
-uniform int[MAX_AMOUNT_OF_MATERIALS] textureSizes;
 uniform int maxTextureSize;
 
 uniform ivec2 shadowIndices;
@@ -80,21 +79,20 @@ vec3 getSkyLight(vec3 position, vec3 normal) {
     return max(min(blendedColor, color), vec3(0.5));
 }
 
-vec2 getUVOffset(int side, int textureSize) {
-    float invTextureSize = 1.0 / textureSize;
-    vec3 textureCoordinate = fract(texturePosition * invTextureSize);
-    float normalizer = float(textureSize) / maxTextureSize;
+vec2 getUVOffset(int side) {
+    float invTextureSize = 1.0 / maxTextureSize;
+    vec3 textureCoordinate = texturePosition * invTextureSize;
 
     switch (side) {
-        case 0: return vec2(textureCoordinate.x, 1 - textureCoordinate.y) * normalizer;
-        case 1: return textureCoordinate.xz * normalizer;
-        case 2: return (1 - textureCoordinate.zy) * normalizer;
-        case 3: return (1 - textureCoordinate.xy) * normalizer;
-        case 4: return textureCoordinate.xz * normalizer;
-        case 5: return vec2(textureCoordinate.z, 1 - textureCoordinate.y) * normalizer;
+        case 0: return vec2(textureCoordinate.x, 1 - textureCoordinate.y);
+        case 1: return textureCoordinate.xz;
+        case 2: return (1 - textureCoordinate.zy);
+        case 3: return (1 - textureCoordinate.xy);
+        case 4: return textureCoordinate.xz;
+        case 5: return vec2(textureCoordinate.z, 1 - textureCoordinate.y);
     }
 
-    return fract(textureCoordinate.zx);
+    return textureCoordinate.zx;
 }
 
 vec3 computeLight(float nightLight, float timeLight) {
@@ -153,8 +151,7 @@ void main() {
     if (trianglePos.x > 1 || trianglePos.y > 1) discard;
     int side = textureData >> 8 & 7;
     int material = textureData & 0xFF;
-    int textureSize = textureSizes[material];
-    vec3 textureCoord = vec3(getUVOffset(side, textureSize), material);
+    vec3 textureCoord = vec3(getUVOffset(side), material);
 
     vec4 color = texture(textures, textureCoord);
 

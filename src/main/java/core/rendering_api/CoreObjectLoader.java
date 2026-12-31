@@ -19,19 +19,21 @@ public final class CoreObjectLoader {
         for (Texture2D texture : textures) textureSize = Math.max(textureSize, texture.width());
 
         int textureArray = createTexture2DArray(GL_RGBA8, textureSize, textureSize, textures.length, GL_RGBA, GL_FLOAT, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_R, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
 
         for (int index = 0; index < textures.length; index++) {
             Texture2D texture = textures[index];
-            glCopyImageSubData(texture.id(), texture.target(), 0, 0, 0, 0,
-                    textureArray, GL_TEXTURE_2D_ARRAY, 0, 0, 0, index,
-                    texture.width(), texture.width(), 1);
+            for (int dstX = 0; dstX < textureSize; dstX += texture.width())
+                for (int dstY = 0; dstY < textureSize; dstY += texture.height())
+                    glCopyImageSubData(texture.id(), texture.target(), 0, 0, 0, 0,
+                            textureArray, GL_TEXTURE_2D_ARRAY, 0, dstX, dstY, index,
+                            texture.width(), texture.width(), 1);
         }
         glBindTexture(GL_TEXTURE_2D_ARRAY, textureArray);
         glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
-        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
 

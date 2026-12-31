@@ -122,7 +122,6 @@ public final class Renderer extends Renderable {
         shader.setUniform("projectionViewMatrix", matrix);
         shader.setUniform("iCameraPosition", x & ~CHUNK_SIZE_MASK, y & ~CHUNK_SIZE_MASK, z & ~CHUNK_SIZE_MASK);
 
-        shader.setUniform("textureSizes", materialsTexture.textureSizes());
         shader.setUniform("maxTextureSize", materialsTexture.maxTextureSize());
         shader.setUniform("nightBrightness", FloatSettings.NIGHT_BRIGHTNESS.value());
         shader.setUniform("time", time);
@@ -156,7 +155,6 @@ public final class Renderer extends Renderable {
         shader.setUniform("projectionViewMatrix", matrix);
         shader.setUniform("iCameraPosition", x & ~CHUNK_SIZE_MASK, y & ~CHUNK_SIZE_MASK, z & ~CHUNK_SIZE_MASK);
 
-        shader.setUniform("textureSizes", materialsTexture.textureSizes());
         shader.setUniform("maxTextureSize", materialsTexture.maxTextureSize());
         shader.setTextureUniform("textures", materialsTexture);
 
@@ -865,7 +863,6 @@ public final class Renderer extends Renderable {
         shader.setUniform("instanceSize", lengthX, lengthY, lengthZ);
         shader.setUniform("startPosition", startPosition);
 
-        shader.setUniform("textureSizes", materialsTexture.textureSizes());
         shader.setUniform("maxTextureSize", materialsTexture.maxTextureSize());
         shader.setUniform("material", material);
         shader.setTextureUniform("textures", materialsTexture);

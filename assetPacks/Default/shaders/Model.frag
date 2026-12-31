@@ -1,5 +1,4 @@
 #version 460 core
-#define MAX_AMOUNT_OF_MATERIALS 256
 
 const int HEAD_UNDER_WATER_BIT = 1;
 const int DO_SHADOW_MAPPING_BIT = 2;
@@ -12,7 +11,6 @@ uniform sampler2DArray textures;
 uniform sampler2DArray propertiesTextures;
 uniform mat4[10] sunMatrices;
 
-uniform int[MAX_AMOUNT_OF_MATERIALS] textureSizes;
 uniform int maxTextureSize;
 
 uniform ivec2 shadowIndices;
@@ -112,11 +110,10 @@ void main() {
     float emissivness = 0;
     if (material == 0) color = texture(image, fragTextureCoordinate);
     else {
-        float invTextureSize = 1.0 / textureSizes[material];
-        vec2 textureCoordinate = fract(fragTextureCoordinate * invTextureSize);
-        float normalizer = float(textureSizes[material]) / maxTextureSize;
-        color = texture(textures, vec3(textureCoordinate * normalizer, material));
-        emissivness = texture(propertiesTextures, vec3(textureCoordinate * normalizer, material)).r;
+        float invTextureSize = 1.0 / maxTextureSize;
+        vec2 textureCoordinate = fragTextureCoordinate * invTextureSize;
+        color = texture(textures, vec3(textureCoordinate, material));
+        emissivness = texture(propertiesTextures, vec3(textureCoordinate, material)).r;
     }
     if (color.a == 0.0) discard;
     fragColor = vec4(getColor(color.rgb, voxelPosition, emissivness), 1);
