@@ -1,7 +1,5 @@
 package game.server.materials_data;
 
-import core.utils.ByteArrayList;
-
 import java.util.Arrays;
 
 import static game.server.materials_data.MaterialsData.*;
@@ -11,9 +9,7 @@ public final class OldMaterialsDataConverter {
     public static MaterialsData convert(int totalSizeBits, byte[] oldMaterialsData) {
         byte[] uncompressedMaterials = new byte[1 << totalSizeBits * 3];
         fillUncompressedMaterialsInto(oldMaterialsData, uncompressedMaterials, totalSizeBits, 0, 0, 0, 0);
-        ByteArrayList data = new ByteArrayList(1000);
-        ByteArrayCompressor.compressMaterials(data, uncompressedMaterials, totalSizeBits);
-        MaterialsData materialsData = new MaterialsData(totalSizeBits, data.toArray());
+        MaterialsData materialsData = ByteArrayCompressor.compressMaterials(uncompressedMaterials, totalSizeBits);
         materialsData.checkValidity(0);
         return materialsData;
     }

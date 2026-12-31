@@ -13,6 +13,10 @@ public final class IntArrayList {
         data[index] = value;
     }
 
+    public int get(int index) {
+        return data[index];
+    }
+
     public void add(int value) {
         if (size == data.length) grow();
         data[size] = value;
@@ -45,7 +49,7 @@ public final class IntArrayList {
         return data;
     }
 
-    public int[] trimmed() {
+    public int[] toArray() {
         int[] trimmedData = new int[size];
         System.arraycopy(data, 0, trimmedData, 0, size);
         return trimmedData;
@@ -60,7 +64,7 @@ public final class IntArrayList {
 
     private void growAtLeast(int requiredSize) {
         int[] newData = new int[MathUtils.max(data.length << 1, size, requiredSize)];
-        System.arraycopy(data, 0, newData,0, size);
+        System.arraycopy(data, 0, newData, 0, size);
         data = newData;
     }
 
