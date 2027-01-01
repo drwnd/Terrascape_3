@@ -9,9 +9,7 @@ public final class OldMaterialsDataConverter {
     public static MaterialsData convert(int totalSizeBits, byte[] oldMaterialsData) {
         byte[] uncompressedMaterials = new byte[1 << totalSizeBits * 3];
         fillUncompressedMaterialsInto(oldMaterialsData, uncompressedMaterials, totalSizeBits, 0, 0, 0, 0);
-        MaterialsData materialsData = ByteArrayCompressor.compressMaterials(uncompressedMaterials, totalSizeBits);
-        materialsData.checkValidity(0);
-        return materialsData;
+        return ByteArrayCompressor.compressMaterials(uncompressedMaterials, totalSizeBits);
     }
 
     private static void fillUncompressedMaterialsInto(byte[] data, byte[] uncompressedMaterials, int sizeBits, int startIndex, int inChunkX, int inChunkY, int inChunkZ) {

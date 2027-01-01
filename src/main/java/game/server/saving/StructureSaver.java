@@ -70,7 +70,6 @@ public final class StructureSaver extends Saver<Structure> {
 
             MaterialsData materialsData = OldMaterialsDataConverter.convert(totalSizeBits, data);
             materialsData.recomputeTypes();
-            materialsData.checkValidity(0);
             return new Structure(sizeX, sizeY, sizeZ, centerX, centerY, centerZ, materialsData);
         }
         return super.loadOldVersion(versionNumber);

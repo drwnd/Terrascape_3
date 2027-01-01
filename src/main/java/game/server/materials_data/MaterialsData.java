@@ -31,19 +31,16 @@ public final class MaterialsData {
     public MaterialsData(int totalSizeBits, byte material) {
         data = new byte[]{(byte) (getType(material) | HOMOGENOUS), material};
         this.totalSizeBits = totalSizeBits;
-        checkValidity(0);
     }
 
     public MaterialsData(int totalSizeBits, byte[] data) {
         this.data = data;
         this.totalSizeBits = totalSizeBits;
-        checkValidity(0);
     }
 
     public MaterialsData(MaterialsData materialsData) {
         this.data = materialsData.data.clone();
         this.totalSizeBits = materialsData.totalSizeBits;
-        checkValidity(0);
     }
 
     // Static API
@@ -302,42 +299,6 @@ public final class MaterialsData {
             putPresentMaterials(presentMaterials, 0);
         }
         return presentMaterials;
-    }
-
-    // TODO remove
-    public void checkValidity(int startIndex) {
-        if (startIndex >= data.length)
-            throw new IllegalStateException("%d >= %d".formatted(startIndex, data.length));
-
-        byte identifier = getIdentifier(startIndex);
-        if (identifier != HOMOGENOUS && identifier != DETAIL && identifier != SPLITTER)
-            throw new IllegalStateException("%d is not a valid identifier".formatted(identifier));
-
-        if (identifier == HOMOGENOUS) {
-            if (startIndex + HOMOGENOUS_BYTE_SIZE > data.length)
-                throw new IllegalStateException("%d > %d".formatted(startIndex + HOMOGENOUS_BYTE_SIZE, data.length));
-            if ((data[startIndex + 1] & 0xFF) >= AMOUNT_OF_MATERIALS)
-                throw new IllegalStateException("%d is not a valid material".formatted(data[startIndex + 1]));
-        }
-        if (identifier == DETAIL) {
-            if (startIndex + DETAIL_BYTE_SIZE > data.length)
-                throw new IllegalStateException("%d > %d".formatted(startIndex + DETAIL_BYTE_SIZE, data.length));
-            for (int inDetailIndex = 1; inDetailIndex < DETAIL_BYTE_SIZE; inDetailIndex++)
-                if ((data[startIndex + inDetailIndex] & 0xFF) >= AMOUNT_OF_MATERIALS)
-                    throw new IllegalStateException("%d is not a valid material".formatted(data[startIndex + inDetailIndex]));
-        }
-        if (identifier == SPLITTER) {
-            if (startIndex + SPLITTER_BYTE_SIZE > data.length)
-                throw new IllegalStateException("%d > %d".formatted(startIndex + SPLITTER_BYTE_SIZE, data.length));
-            checkValidity(getIndex(startIndex + 1));
-            checkValidity(getIndex(startIndex + 4));
-            checkValidity(getIndex(startIndex + 7));
-            checkValidity(getIndex(startIndex + 10));
-            checkValidity(getIndex(startIndex + 13));
-            checkValidity(getIndex(startIndex + 16));
-            checkValidity(getIndex(startIndex + 19));
-            checkValidity(getIndex(startIndex + 22));
-        }
     }
 
     // Miscellaneous functions
