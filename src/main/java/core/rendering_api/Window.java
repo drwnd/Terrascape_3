@@ -14,6 +14,7 @@ import org.joml.Vector2i;
 import org.lwjgl.glfw.GLFWErrorCallback;
 import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.opengl.GLDebugMessageCallback;
 import org.lwjgl.stb.STBImageWrite;
 import org.lwjgl.system.MemoryUtil;
@@ -45,7 +46,7 @@ public final class Window {
         if (!glfwInit()) throw new IllegalStateException("Unable to initialize GLFW");
 
         createWindow(title);
-        GL.createCapabilities();
+        capabilities = GL.createCapabilities();
 
         if (CoreToggleSettings.ENABLE_OPENGL_DEBUG_CONTEXT.value()) {
             glDebugMessageCallback(Window::debugMessageCallback, 0);
@@ -236,6 +237,9 @@ public final class Window {
         Window.crashCallback = crashCallback;
     }
 
+    public static GLCapabilities getCapabilities() {
+        return capabilities;
+    }
 
     @MainThread
     private static void createWindow(String title) {
@@ -353,4 +357,5 @@ public final class Window {
 
     private static Input input = standardInput;
     private static CrashCallback crashCallback = _ -> CrashAction.PRINT_AND_CLOSE;
+    private static GLCapabilities capabilities;
 }

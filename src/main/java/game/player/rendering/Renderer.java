@@ -32,6 +32,8 @@ import game.settings.*;
 import game.utils.*;
 
 import org.joml.*;
+import org.lwjgl.opengl.ARBIndirectParameters;
+import org.lwjgl.opengl.GLCapabilities;
 
 import java.awt.*;
 import java.lang.Math;
@@ -405,7 +407,7 @@ public final class Renderer extends Renderable {
             long drawCount = IntSettings.LOD_COUNT.max() * 3L * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD * 3;
             glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
-            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            multiDrawArraysIndirectCount(start, drawCount, maxDrawCount);
         } // Opaque chunk Shadows
 
         if (ToggleSettings.PARTICLES_CAST_SHADOWS.value() && currentShadowIndex == 0) {
@@ -445,7 +447,7 @@ public final class Renderer extends Renderable {
             long drawCount = (1 + IntSettings.LOD_COUNT.max() * 3L) * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD;
             glBindVertexArray(AssetManager.get(CoreVertexArrays.DUMMY).id());
-            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            multiDrawArraysIndirectCount(start, drawCount, maxDrawCount);
         }
 
         if (ToggleSettings.GLASS_CASTS_SHADOWS.value() && ToggleSettings.PARTICLES_CAST_SHADOWS.value() && currentShadowIndex == 0) {
@@ -488,7 +490,7 @@ public final class Renderer extends Renderable {
             long drawCount = (long) lod * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD * 7;
 
-            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            multiDrawArraysIndirectCount(start, drawCount, maxDrawCount);
         }
     }
 
@@ -659,7 +661,7 @@ public final class Renderer extends Renderable {
             long drawCount = (long) (lod + IntSettings.LOD_COUNT.max()) * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD;
 
-            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            multiDrawArraysIndirectCount(start, drawCount, maxDrawCount);
         }
     }
 
@@ -702,7 +704,7 @@ public final class Renderer extends Renderable {
             long drawCount = (lod + IntSettings.LOD_COUNT.max() * 2L) * Integer.BYTES;
             int maxDrawCount = optimizer.CHUNKS_PER_LOD;
 
-            glMultiDrawArraysIndirectCount(GL_TRIANGLES, start, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+            multiDrawArraysIndirectCount(start, drawCount, maxDrawCount);
         }
     }
 
@@ -1130,6 +1132,20 @@ public final class Renderer extends Renderable {
         createShadowFrameBuffers();
     }
 
+
+    @MainThread
+    private static void multiDrawArraysIndirectCount(long indirect, long drawCount, int maxDrawCount) {
+        GLCapabilities capabilities = Window.getCapabilities();
+        if (capabilities.OpenGL46)
+            glMultiDrawArraysIndirectCount(GL_TRIANGLES, indirect, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+        else if (capabilities.GL_ARB_indirect_parameters)
+            ARBIndirectParameters.glMultiDrawArraysIndirectCountARB(GL_TRIANGLES, indirect, drawCount, maxDrawCount, RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+        else  {
+            int[] count = new int[1];
+            glGetBufferSubData(GL_PARAMETER_BUFFER, drawCount, count);
+            glMultiDrawArraysIndirect(GL_TRIANGLES, indirect, count[0], RenderingOptimizer.INDIRECT_COMMAND_SIZE);
+        }
+    }
 
     @MainThread
     private static int getFlags(Position cameraPosition) {
