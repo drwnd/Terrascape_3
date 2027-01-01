@@ -31,7 +31,8 @@ public enum ToggleSettings implements ToggleSetting {
     RENDER_ACCUMULATION_TEXTURE(false),
     RENDER_REVEAL_TEXTURE(false),
     RENDER_ENTITY_HITBOXES(false),
-    USE_BUFFER_FENCE(true);
+    USE_BUFFER_FENCE(true),
+    UPDATE_CHUNK_FORMAT_ON_OPTIMIZE(false);
 
     ToggleSettings(boolean defaultValue) {
         this.defaultValue = defaultValue;

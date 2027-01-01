@@ -6,6 +6,7 @@ import core.utils.FileManager;
 import game.server.generation.WorldGeneration;
 import game.server.saving.ChunkSaver;
 import game.settings.IntSettings;
+import game.settings.ToggleSettings;
 
 import core.utils.MainThread;
 import core.utils.WorkerThread;
@@ -72,7 +73,8 @@ public final class WorldOptimizer {
         @WorkerThread
         public Boolean call() {
             try {
-                Chunk savedChunk = new ChunkSaver().load(chunkFile.toPath());
+                ChunkSaver chunkSaver = new ChunkSaver();
+                Chunk savedChunk = chunkSaver.load(chunkFile.toPath());
                 if (savedChunk == null) {
                     FileManager.delete(chunkFile);
                     return Boolean.TRUE;
@@ -85,7 +87,10 @@ public final class WorldOptimizer {
                 byte[] savedData = savedChunk.getMaterials().getBytes();
                 byte[] worldData = worldChunk.getMaterials().getBytes();
 
-                if (!Arrays.equals(savedData, worldData)) return Boolean.FALSE;
+                if (!Arrays.equals(savedData, worldData)) {
+                    if (ToggleSettings.UPDATE_CHUNK_FORMAT_ON_OPTIMIZE.value()) chunkSaver.save(savedChunk, chunkFile.toPath());
+                    return Boolean.FALSE;
+                }
 
                 Game.getWorld().setNull(worldChunk.INDEX, worldChunk.LOD);
                 FileManager.delete(chunkFile);
