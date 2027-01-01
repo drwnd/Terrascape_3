@@ -18,6 +18,7 @@ public enum ToggleSettings implements ToggleSetting {
     RENDER_HUD(true, GLFW_KEY_F4),
     HIDE_BODY_IN_FIRST_PERSON(false),
     PLAYER_CASTS_SHADOWS(true),
+    UPDATE_CHUNK_FORMAT_ON_OPTIMIZE(false),
 
     NO_CLIP(false),
     CULLING_COMPUTATION(true),
@@ -31,8 +32,7 @@ public enum ToggleSettings implements ToggleSetting {
     RENDER_ACCUMULATION_TEXTURE(false),
     RENDER_REVEAL_TEXTURE(false),
     RENDER_ENTITY_HITBOXES(false),
-    USE_BUFFER_FENCE(true),
-    UPDATE_CHUNK_FORMAT_ON_OPTIMIZE(false);
+    USE_BUFFER_FENCE(true);
 
     ToggleSettings(boolean defaultValue) {
         this.defaultValue = defaultValue;

@@ -155,6 +155,8 @@ public final class SettingsMenu extends SettingsRenderable {
 
         section.addSlider(IntSettings.GENERATION_THREADS);
         section.addOption(OptionSettings.INITIAL_BUFFER_CAPACITY);
+        section.addToggle(ToggleSettings.UPDATE_CHUNK_FORMAT_ON_OPTIMIZE);
+        section.addOption(OptionSettings.COMPRESSION_STRENGTH);
 
         return section;
     }
@@ -182,7 +184,6 @@ public final class SettingsMenu extends SettingsRenderable {
         section.addOption(CoreOptionSettings.LOG_MESSAGES);
         section.addToggle(ToggleSettings.RENDER_ENTITY_HITBOXES);
         section.addToggle(ToggleSettings.USE_BUFFER_FENCE);
-        section.addToggle(ToggleSettings.UPDATE_CHUNK_FORMAT_ON_OPTIMIZE);
 
         section.addSlider(IntSettings.REACH);
         section.addSlider(IntSettings.BREAK_PLACE_INTERVAL);

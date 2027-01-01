@@ -1,8 +1,12 @@
 package game.server.materials_data;
 
+import core.language.Translatable;
+import core.settings.optionSettings.Option;
 import core.utils.ByteArrayList;
 import core.utils.IntArrayList;
 import core.utils.LongArrayList;
+
+import game.settings.OptionSettings;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -10,9 +14,9 @@ import java.util.Arrays;
 import static game.server.materials_data.MaterialsData.*;
 import static game.utils.Constants.*;
 
-final class ByteArrayCompressor {
+public final class ByteArrayCompressor {
 
-    public ByteArrayCompressor() {
+    ByteArrayCompressor() {
 
     }
 
@@ -29,7 +33,12 @@ final class ByteArrayCompressor {
             return;
         }
 
+        Option compressionStrength = OptionSettings.COMPRESSION_STRENGTH.value();
+        deduplicateDetail = compressionStrength == CompressionOptions.MEDIUM || compressionStrength == CompressionOptions.HIGH;
+        deduplicateSplitter = compressionStrength == CompressionOptions.HIGH;
+
         Arrays.fill(homogenousIndices, -1);
+        homogenousCount = 0;
         detailSegments.clear();
         splitterSegments.clear();
         detailIndices.clear();
@@ -48,6 +57,7 @@ final class ByteArrayCompressor {
 
         int nextSize = 1 << --sizeBits;
         int startIndex, splitterIndex = data.size();
+        int splitterCount = splitterIndices.size(), detailCount = detailIndices.size(), homogenousCount = this.homogenousCount;
         data.add(SPLITTER);
         data.pad(SPLITTER_BYTE_SIZE - 1);
 
@@ -87,11 +97,14 @@ final class ByteArrayCompressor {
         setIndex(data, startIndex, splitterIndex + 22);
         s2 |= startIndex;
 
-        long[] splitterSegmentsData = splitterSegments.getData();
-        for (int index = 0, size = splitterIndices.size(); index < size; index++) {
-            if (splitterSegmentsData[index * 3 + 0] != s0 || splitterSegmentsData[index * 3 + 1] != s1 || splitterSegmentsData[index * 3 + 2] != s2) continue;
-            data.setSize(splitterIndex);
-            return splitterIndices.get(index);
+        if (deduplicateSplitter && splitterIndices.size() == splitterCount && detailIndices.size() == detailCount && this.homogenousCount == homogenousCount) {
+            long[] splitterSegmentsData = splitterSegments.getData();
+            for (int index = 0; index < splitterCount; index++) {
+                if (splitterSegmentsData[index * 3 + 0] != s0 || splitterSegmentsData[index * 3 + 1] != s1 || splitterSegmentsData[index * 3 + 2] != s2)
+                    continue;
+                data.setSize(splitterIndex);
+                return splitterIndices.get(index);
+            }
         }
 
         splitterSegments.add(s0);
@@ -115,16 +128,19 @@ final class ByteArrayCompressor {
 
         homogenousIndex = data.size() - HOMOGENOUS_BYTE_SIZE;
         homogenousIndices[material & 0xFF] = homogenousIndex;
+        homogenousCount++;
         return homogenousIndex;
     }
 
     private int addDetail(ByteArrayList data, ByteBuffer uncompressedMaterials, int inChunkX, int inChunkY, int inChunkZ) {
         long materials = uncompressedMaterials.getLong(getUncompressedIndex(inChunkX, inChunkY, inChunkZ));
 
-        long[] detailSegments = this.detailSegments.getData();
-        for (int index = 0, size = detailIndices.size(); index < size; index++) {
-            if (detailSegments[index] != materials) continue;
-            return detailIndices.get(index);
+        if (deduplicateDetail) {
+            long[] detailSegments = this.detailSegments.getData();
+            for (int index = 0, size = detailIndices.size(); index < size; index++) {
+                if (detailSegments[index] != materials) continue;
+                return detailIndices.get(index);
+            }
         }
 
         data.add((byte) (getTypes(materials) | DETAIL));
@@ -175,9 +191,20 @@ final class ByteArrayCompressor {
                 | getType((byte) (materials >> 56));
     }
 
+    private int homogenousCount;
+    private boolean deduplicateDetail, deduplicateSplitter;
     private final int[] homogenousIndices = new int[AMOUNT_OF_MATERIALS];
     private final LongArrayList detailSegments = new LongArrayList(64);
     private final LongArrayList splitterSegments = new LongArrayList(192);
     private final IntArrayList detailIndices = new IntArrayList(64);
     private final IntArrayList splitterIndices = new IntArrayList(64);
+
+    public enum CompressionOptions implements Option, Translatable {
+        LOW, MEDIUM, HIGH;
+
+        @Override
+        public String translationFileName() {
+            return "compressionOptions";
+        }
+    }
 }
