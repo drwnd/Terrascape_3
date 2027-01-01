@@ -40,7 +40,7 @@ public record ModelData(ModelBox[] boxes, ModelStructure[] structures) {
 
         return new GuiElementData(
                 new float[][]{vertices.trimmed(), textureCoordinates.trimmed()},
-                new int[][]{intData.trimmed()},
+                new int[][]{intData.toArray()},
                 new int[]{3, 2, 1}, AssetLoader.getQuadIndices(vertices.size() / 3 / AssetLoader.VERTICES_PER_QUAD));
     }
 }

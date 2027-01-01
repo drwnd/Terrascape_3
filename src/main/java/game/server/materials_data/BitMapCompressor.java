@@ -45,20 +45,21 @@ final class BitMapCompressor {
         data.add(SPLITTER);
         data.pad(SPLITTER_BYTE_SIZE - 1);
 
+        setIndex(data, startIndex + offset, startIndex + 1);
         offset += compressMaterials(data, bitMap, material, sizeBits, startIndex + offset, inChunkX, inChunkY, inChunkZ);
-        setOffset(data, offset, startIndex + 1);
+        setIndex(data, startIndex + offset, startIndex + 4);
         offset += compressMaterials(data, bitMap, material, sizeBits, startIndex + offset, inChunkX, inChunkY, inChunkZ + nextSize);
-        setOffset(data, offset, startIndex + 4);
+        setIndex(data, startIndex + offset, startIndex + 7);
         offset += compressMaterials(data, bitMap, material, sizeBits, startIndex + offset, inChunkX, inChunkY + nextSize, inChunkZ);
-        setOffset(data, offset, startIndex + 7);
+        setIndex(data, startIndex + offset, startIndex + 10);
         offset += compressMaterials(data, bitMap, material, sizeBits, startIndex + offset, inChunkX, inChunkY + nextSize, inChunkZ + nextSize);
-        setOffset(data, offset, startIndex + 10);
+        setIndex(data, startIndex + offset, startIndex + 13);
         offset += compressMaterials(data, bitMap, material, sizeBits, startIndex + offset, inChunkX + nextSize, inChunkY, inChunkZ);
-        setOffset(data, offset, startIndex + 13);
+        setIndex(data, startIndex + offset, startIndex + 16);
         offset += compressMaterials(data, bitMap, material, sizeBits, startIndex + offset, inChunkX + nextSize, inChunkY, inChunkZ + nextSize);
-        setOffset(data, offset, startIndex + 16);
+        setIndex(data, startIndex + offset, startIndex + 19);
         offset += compressMaterials(data, bitMap, material, sizeBits, startIndex + offset, inChunkX + nextSize, inChunkY + nextSize, inChunkZ);
-        setOffset(data, offset, startIndex + 19);
+        setIndex(data, startIndex + offset, startIndex + 22);
         offset += compressMaterials(data, bitMap, material, sizeBits, startIndex + offset, inChunkX + nextSize, inChunkY + nextSize, inChunkZ + nextSize);
 
         data.set((byte) (getSplitterTypes(data, index) | SPLITTER), index);

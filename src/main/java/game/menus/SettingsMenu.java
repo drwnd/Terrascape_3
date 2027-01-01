@@ -155,6 +155,8 @@ public final class SettingsMenu extends SettingsRenderable {
 
         section.addSlider(IntSettings.GENERATION_THREADS);
         section.addOption(OptionSettings.INITIAL_BUFFER_CAPACITY);
+        section.addToggle(ToggleSettings.UPDATE_CHUNK_FORMAT_ON_OPTIMIZE);
+        section.addOption(OptionSettings.COMPRESSION_STRENGTH);
 
         return section;
     }

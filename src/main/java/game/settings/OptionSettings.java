@@ -10,6 +10,7 @@ import game.player.rendering.Camera;
 import game.player.rendering.MeshCollector;
 import game.player.rendering.RenderingOptimizer;
 import game.player.rendering.Skin;
+import game.server.materials_data.ByteArrayCompressor;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -19,7 +20,8 @@ public enum OptionSettings implements OptionSetting {
     SKIN(new Skin("Zombie.png")),
     PLACE_MODE(PlaceMode.REPLACE),
     MOUSE_INVERSION(Camera.MouseInversion.NONE),
-    INITIAL_BUFFER_CAPACITY(MeshCollector.BufferCapacity.MIB_512);
+    INITIAL_BUFFER_CAPACITY(MeshCollector.BufferCapacity.MIB_512),
+    COMPRESSION_STRENGTH(ByteArrayCompressor.CompressionOptions.HIGH);
 
     OptionSettings(Option defaultValue) {
         this.defaultValue = defaultValue;
