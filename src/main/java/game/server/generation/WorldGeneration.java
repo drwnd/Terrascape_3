@@ -27,6 +27,7 @@ public final class WorldGeneration {
     public static final double RIVER_THRESHOLD = 0.1;
     public static final double INNER_RIVER_THRESHOLD = 0.005;
     public static final double UNDERGROUND_RIVER_THRESHOLD = 0.012;
+    public static final double CAVE_THRESHOLD = 0.1;
 
     public static long SEED;
     public static int BLOCK_SIZE_BITS, BLOCK_SIZE, BLOCK_SIZE_MASK;
@@ -52,20 +53,24 @@ public final class WorldGeneration {
         data.setChunk(chunk);
         boolean chunkContainsVoxels = false;
 
-        boolean containsGround = data.chunkContainsGround(), containsBiome = data.chunkContainsBiome(), containsRiver = data.containsUndergroundRiver();
+        boolean containsGround = data.chunkContainsGround();
+        boolean containsBiome = data.chunkContainsBiome();
+        boolean containsRiver = data.containsUndergroundRiver();
+        boolean containsCave = data.containsCave();
         if (containsGround) {
             generateStone(data);
             chunkContainsVoxels = true;
         }
 
-        if (!containsBiome && !containsGround && containsRiver) data.fillUncompressedMaterialsWithAir();
-        if (containsBiome || containsRiver) {
+        if (!containsBiome && !containsGround && (containsRiver || containsCave)) data.fillUncompressedMaterialsWithAir();
+        if (containsBiome || containsRiver || containsCave) {
             int stepSize = Math.max(1, BLOCK_SIZE >> data.LOD);
             for (int inChunkX = 0; inChunkX < CHUNK_SIZE; inChunkX += stepSize)
                 for (int inChunkZ = 0; inChunkZ < CHUNK_SIZE; inChunkZ += stepSize) {
                     data.set(inChunkX, inChunkZ);
                     if (containsBiome) generateBiome(inChunkX, inChunkZ, data);
                     if (containsRiver) generateUndergroundRiver(inChunkX, inChunkZ, data);
+                    if (containsCave) generateCave(inChunkX, inChunkZ, data);
                 }
             chunkContainsVoxels = true;
         }
@@ -110,17 +115,6 @@ public final class WorldGeneration {
                 steepnessMap[mapX << CHUNK_SIZE_BITS | mapZ] = (float) Math.max(steepnessX, steepnessZ) * lodNormalizer;
             }
         return resultingHeightMap;
-    }
-
-    public static int[] getUndergroundRiverDepthMap(ChunkMapSamples samples) {
-        float[] riverMap = samples.riverMap();
-        int[] riverDepthMap = new int[riverMap.length];
-        for (int index = 0; index < riverDepthMap.length; index++) riverDepthMap[index] = getRiverDepth(riverMap[index]);
-        return riverDepthMap;
-    }
-
-    public static int getRiverDepth(double river) {
-        return (int) (Math.sqrt(Math.max(0, UNDERGROUND_RIVER_THRESHOLD - river)) * 1500);
     }
 
     public static Biome[] getBiomes(int[] heightMap, double[] featureMap, ChunkMapSamples samples) {
@@ -170,6 +164,12 @@ public final class WorldGeneration {
         int start = data.clampStartHeightToInChunkY(WATER_LEVEL - data.undergroundRiverDepth);
         int end = data.clampStartHeightToInChunkY(WATER_LEVEL + data.undergroundRiverDepth);
         data.storeColumn(inChunkX, inChunkZ, start, end, chunkStartY < WATER_LEVEL ? WATER : AIR);
+    }
+
+    private static void generateCave(int inChunkX, int inChunkZ, GenerationData data) {
+        int start = data.clampStartHeightToInChunkY(data.caveDepth - data.caveHeight);
+        int end = data.clampStartHeightToInChunkY(data.caveDepth + data.caveHeight);
+        data.storeColumn(inChunkX, inChunkZ, start, end, AIR);
     }
 
     private static boolean generateStructures(GenerationData data, boolean clearBeforeGenerating) {

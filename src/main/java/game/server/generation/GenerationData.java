@@ -18,7 +18,7 @@ public final class GenerationData {
 
     public Biome biome;
     public double feature;
-    public int height, specialHeight, biomeDepth, biomeDepthMod, undergroundRiverDepth;
+    public int height, specialHeight, biomeDepth, biomeDepthMod, undergroundRiverDepth, caveDepth, caveHeight;
     public float steepness;
     public long totalX, totalZ, chunkY;
 
@@ -36,11 +36,14 @@ public final class GenerationData {
         featureMap = featureMap(chunkX, chunkZ, lod);
         ChunkMapSamples samples = new ChunkMapSamples(chunkX, chunkZ, lod);
 
-        containsUndergroundRiver = getMinRiver(samples) < UNDERGROUND_RIVER_THRESHOLD;
+        containsUndergroundRiver = getMin(samples.riverMap()) < UNDERGROUND_RIVER_THRESHOLD;
+        containsCave = getMin(samples.cave()) < CAVE_THRESHOLD;
 
         resultingHeightMap = WorldGeneration.getResultingHeightMap(samples, steepnessMap, lod);
         biomeMap = WorldGeneration.getBiomes(resultingHeightMap, featureMap, samples);
-        undergroundRiverDepthMap = containsUndergroundRiver ? WorldGeneration.getUndergroundRiverDepthMap(samples) : null;
+        undergroundRiverDepthMap = containsUndergroundRiver ? getUndergroundRiverDepthMap(samples) : null;
+        caveHeightMap = containsCave ? getCaveHeightMap(samples) : null;
+        caveDepthMap = containsCave ? getCaveDepthMap(samples, caveHeightMap, resultingHeightMap) : null;
         specialHeightMap = specialHeightMap(chunkX, chunkZ, lod, biomeMap);
 
         worldGenStructureMap = structureMap(chunkX, chunkZ, lod);
@@ -49,6 +52,8 @@ public final class GenerationData {
         containsUndergroundRiver = isUndergroundRiverDominant(undergroundRiverDepthMap, resultingHeightMap);
 
         maxRiverDepth = containsUndergroundRiver ? getMax(undergroundRiverDepthMap) : Integer.MIN_VALUE;
+        minCaveHeight = containsCave ? getMinCaveHeight(caveHeightMap, caveDepthMap) : Integer.MAX_VALUE;
+        maxCaveHeight = containsCave ? getMaxCaveHeight(caveHeightMap, caveDepthMap) : Integer.MIN_VALUE;
         minHeight = getMinHeight(resultingHeightMap);
         maxHeight = getMax(resultingHeightMap);
         maxSpecialHeight = Math.max(maxHeight, getMaxSpecialHeight(resultingHeightMap, specialHeightMap));
@@ -67,6 +72,8 @@ public final class GenerationData {
         totalX = (chunkX << CHUNK_SIZE_BITS | inChunkX) << LOD;
         totalZ = (chunkZ << CHUNK_SIZE_BITS | inChunkZ) << LOD;
 
+        caveDepth = containsCave ? caveDepthMap[mapIndex] : 0;
+        caveHeight = containsCave ? caveHeightMap[mapIndex] : 0;
         undergroundRiverDepth = containsUndergroundRiver ? undergroundRiverDepthMap[mapIndex] : 0;
         feature = featureMap[index];
         steepness = steepnessMap[index];
@@ -194,6 +201,12 @@ public final class GenerationData {
         long chunkStartY = chunkY << CHUNK_SIZE_BITS + LOD;
         long chunkEndY = chunkY + 1 << CHUNK_SIZE_BITS + LOD;
         return containsUndergroundRiver && chunkStartY < maxRiverDepth && chunkEndY > -maxRiverDepth;
+    }
+
+    public boolean containsCave() {
+        long chunkStartY = chunkY << CHUNK_SIZE_BITS + LOD;
+        long chunkEndY = chunkY + 1 << CHUNK_SIZE_BITS + LOD;
+        return containsCave && chunkStartY < maxCaveHeight && chunkEndY > minCaveHeight;
     }
 
 
@@ -330,11 +343,12 @@ public final class GenerationData {
         long totalX = chunkX << CHUNK_SIZE_BITS + LOD | ((long) inChunkX << LOD);
         long totalZ = chunkZ << CHUNK_SIZE_BITS + LOD | ((long) inChunkZ << LOD);
 
-        int riverDepth = WorldGeneration.getRiverDepth(MapSample.riverMapValue(totalX, totalZ));
+        int riverDepth = getRiverDepth(MapSample.riverMapValue(totalX, totalZ));
         int resultingHeight = resultingHeightMap[getMapIndex(inChunkX, inChunkZ)];
 
         if (steepnessMap[index] > 1 || riverDepth >= Math.abs(resultingHeight) - 16) return null;
-        if ((MathUtils.hash((int) totalX, (int) totalZ, (int) (SEED ^ 0x264F6E393FE89AAFL)) & 1023) >= biome.getStructureFeatureChancePromille()) return null;
+        if ((MathUtils.hash((int) totalX, (int) totalZ, (int) (SEED ^ 0x264F6E393FE89AAFL)) & 1023) >= biome.getStructureFeatureChancePromille())
+            return null;
         return biome.getStructureFeature(totalX, resultingHeight, totalZ);
     }
 
@@ -401,13 +415,51 @@ public final class GenerationData {
         double heightPlusX = WorldGeneration.getResultingHeight(totalX + 1, totalZ);
         double heightPlusZ = WorldGeneration.getResultingHeight(totalX, totalZ + 1);
         double steepness = Math.max(Math.abs(resultingHeight - heightPlusX), Math.abs(resultingHeight - heightPlusZ));
-        int riverDepth = WorldGeneration.getRiverDepth(sample.river());
+        int riverDepth = getRiverDepth(sample.river());
         if (steepness > 0.4 || riverDepth >= Math.abs(resultingHeight) - 16) return null;
 
         Biome biome = WorldGeneration.getBiome(sample, MathUtils.floor(resultingHeight), 0);
 
-        if ((MathUtils.hash((int) totalX, (int) totalZ, (int) (SEED ^ 0x264F6E393FE89AAFL)) & 1023) >= biome.getStructureChancePromille()) return null;
+        if ((MathUtils.hash((int) totalX, (int) totalZ, (int) (SEED ^ 0x264F6E393FE89AAFL)) & 1023) >= biome.getStructureChancePromille())
+            return null;
         return biome.getStructure(totalX, MathUtils.floor(resultingHeight) - 8, totalZ);
+    }
+
+    private static int[] getUndergroundRiverDepthMap(ChunkMapSamples samples) {
+        float[] riverMap = samples.riverMap();
+        int[] riverDepthMap = new int[riverMap.length];
+        for (int index = 0; index < riverDepthMap.length; index++) riverDepthMap[index] = getRiverDepth(riverMap[index]);
+        return riverDepthMap;
+    }
+
+    private static int getRiverDepth(double river) {
+        return (int) (Math.sqrt(Math.max(0, UNDERGROUND_RIVER_THRESHOLD - river)) * 1500);
+    }
+
+    private static int[] getCaveHeightMap(ChunkMapSamples samples) {
+        float[] caveValueMap = samples.cave();
+        int[] caveHeightMap = new int[caveValueMap.length];
+        for (int index = 0; index < caveHeightMap.length; index++) {
+            caveHeightMap[index] = (int) (Math.sqrt(Math.max(0, CAVE_THRESHOLD - caveValueMap[index])) * 1500);
+        }
+        return caveHeightMap;
+    }
+
+    private static int[] getCaveDepthMap(ChunkMapSamples samples, int[] caveHeightMap, int[] resultingHeightMap) {
+        float[] caveDepth = samples.caveDepth();
+        int[] caveDepthMap = new int[caveDepth.length];
+        for (int inChunkX = 0; inChunkX < CHUNK_SIZE; inChunkX++)
+            for (int inChunkZ = 0; inChunkZ < CHUNK_SIZE; inChunkZ++) {
+                int mapIndex = getMapIndex(inChunkX, inChunkZ);
+                int height = resultingHeightMap[mapIndex];
+                int caveHeight = caveHeightMap[mapIndex];
+
+                int heightRestriction = height < WATER_LEVEL ? height - caveHeight - 16 : Integer.MAX_VALUE;
+
+                int desiredDepth = (int) (caveDepth[mapIndex] * 500) - 50;
+                caveDepthMap[mapIndex] = Math.min(heightRestriction, desiredDepth);
+            }
+        return caveDepthMap;
     }
 
     private static int getMinHeight(int[] resultingHeightMap) {
@@ -422,9 +474,23 @@ public final class GenerationData {
         return max;
     }
 
-    private static float getMinRiver(ChunkMapSamples samples) {
+    private static int getMinCaveHeight(int[] caveHeightMap, int[] caveDepthMap) {
+        int min = Integer.MAX_VALUE;
+        for (int index = 0; index < caveHeightMap.length; index++)
+            min = Math.min(min, caveDepthMap[index] - caveHeightMap[index]);
+        return min;
+    }
+
+    private static int getMaxCaveHeight(int[] caveHeightMap, int[] caveDepthMap) {
+        int max = Integer.MIN_VALUE;
+        for (int index = 0; index < caveHeightMap.length; index++)
+            max = Math.max(max, caveDepthMap[index] + caveHeightMap[index]);
+        return max;
+    }
+
+    private static float getMin(float[] samples) {
         float min = Float.POSITIVE_INFINITY;
-        for (float riverValue : samples.riverMap()) min = Math.min(min, riverValue);
+        for (float riverValue : samples) min = Math.min(min, riverValue);
         return min;
     }
 
@@ -455,12 +521,13 @@ public final class GenerationData {
         return compressedX << CHUNK_SIZE_BITS * 2 - 4 | compressedZ << CHUNK_SIZE_BITS - 2 | compressedY;
     }
 
-    private final int minHeight, maxHeight, maxSpecialHeight, maxRiverDepth;
-    private boolean containsUndergroundRiver;
+    private final int minHeight, maxHeight, maxSpecialHeight, maxRiverDepth, minCaveHeight, maxCaveHeight;
+    private boolean containsUndergroundRiver, containsCave;
     private final WorldGenStructure[] worldGenStructureMap, structureFeatureMap;
     private final double[] featureMap;
     private final Biome[] biomeMap;
 
+    private final int[] caveHeightMap, caveDepthMap;
     private final int[] undergroundRiverDepthMap;
     private final int[] resultingHeightMap;
     private final int[] specialHeightMap;

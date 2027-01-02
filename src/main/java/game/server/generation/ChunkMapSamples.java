@@ -3,7 +3,8 @@ package game.server.generation;
 import static game.utils.Constants.*;
 
 public record ChunkMapSamples(float[] temperatureMap, float[] humidityMap,
-                              float[] heightMap, float[] erosionMap, float[] continentalMap, float[] riverMap, float[] ridgeMap) {
+                              float[] heightMap, float[] erosionMap, float[] continentalMap, float[] riverMap, float[] ridgeMap,
+                              float[] cave, float[] caveDepth) {
 
     public ChunkMapSamples(long chunkX, long chunkZ, int lod) {
         this(
@@ -13,7 +14,9 @@ public record ChunkMapSamples(float[] temperatureMap, float[] humidityMap,
                 mapPadded(chunkX, chunkZ, lod, MapSample::erosionMapValue),
                 mapPadded(chunkX, chunkZ, lod, MapSample::continentalMapValue),
                 mapPadded(chunkX, chunkZ, lod, MapSample::riverMapValue),
-                mapPadded(chunkX, chunkZ, lod, MapSample::ridgeMapValue)
+                mapPadded(chunkX, chunkZ, lod, MapSample::ridgeMapValue),
+                mapPadded(chunkX, chunkZ, lod, MapSample::caveValue),
+                mapPadded(chunkX, chunkZ, lod, MapSample::caveHeight)
         );
     }
 
@@ -70,6 +73,6 @@ public record ChunkMapSamples(float[] temperatureMap, float[] humidityMap,
     private static final float INTERPOLATION_MULTIPLIER = 1.0F / INTERPOLATION_SIZE;
 
     private interface MapValueFunction {
-        double mapValue(long totalX, long totalY);
+        double mapValue(long totalX, long totalZ);
     }
 }
